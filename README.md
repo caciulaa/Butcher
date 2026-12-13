@@ -171,7 +171,8 @@ modpacks that download it from Modrinth, and build it from this source for your 
 share your build, modify it or reuse its code or art without asking.
 
 **Ricky** ([therickshow](https://github.com/therickshow)) came up with and created the Revenant and Tarantula cutscenes
-(The Grave and The Cocoon), The Garden, the Summoning Eye and the Automatons.
+(The Grave and The Cocoon), The Garden, the Summoning Eye and the Automatons, and the Sven Packmaster's Hunt, Necron's
+Chest, the Diana creatures' acts on the Chopping Block and the Lucky Clover Core pop-up.
 
 **Rachie** made the Wiki Tiki and Titanoboa cutscenes (SkyMaxx).
 

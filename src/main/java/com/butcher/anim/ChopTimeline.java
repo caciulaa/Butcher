@@ -30,7 +30,10 @@ package com.butcher.anim;
 public final class ChopTimeline {
 
     public enum Verdict {
-        BUST, RELIC, BRAIN_FOOD, CHIMERA, DYE, FATEFUL_STINGER, MANTI_CORE, CROWN_OF_GREED, SHIMMERING_WOOL, UNKNOWN;
+        BUST, RELIC, BRAIN_FOOD, LOOTING_VII, CHIMERA, DYE, FATEFUL_STINGER, MANTI_CORE, CROWN_OF_GREED, SHIMMERING_WOOL, UNKNOWN,
+        // The seven common creatures' own drops, after the rest so the older ones keep their places.
+        HILT_OF_REVELATIONS, CROCHET_TIGER_PLUSHIE, WASHED_UP_SOUVENIR, CRETAN_URN, ANTIQUE_REMEDIES, DWARF_TURTLE_SHELMET,
+        DAEDALUS_STICK;
 
         public boolean win() {
             return this != BUST && this != UNKNOWN;
@@ -38,20 +41,49 @@ public final class ChopTimeline {
     }
 
     /** The five endings built after the first three, each its own class: which one a verdict plays. */
-    public enum Ending { STING, HUNT, FLEECE, HEART, MIDAS, GLINT }
+    public enum Ending { STING, HUNT, FLEECE, HEART, MIDAS, PAGES, OVERFLOW }
 
-    /** Whose head is on the block. */
+    /**
+     * Whose head is on the block. The names are the head skins' keys (creature_heads.json). The first four are the
+     * ones whose every kill plays; a drop with no creature of its own (the Dye) picks among those four by seed.
+     */
     public enum Creature {
-        SPHINX, INQUISITOR, MANTICORE, KING_MINOS, CHAMPION;
+        SPHINX, INQUISITOR, MANTICORE, KING_MINOS, CHAMPION,
+        MINOS_HUNTER, SIAMESE_LYNX, STRANDED_NYMPH, CRETAN_BULL, HARPY, GAIA_CONSTRUCT, MINOTAUR;
+
+        /** The creature's name as SkyBlock shows it. */
+        public String title() {
+            return switch (this) {
+                case SPHINX -> "Sphinx";
+                case INQUISITOR -> "Minos Inquisitor";
+                case MANTICORE -> "Manticore";
+                case KING_MINOS -> "King Minos";
+                case CHAMPION -> "Minos Champion";
+                case MINOS_HUNTER -> "Minos Hunter";
+                case SIAMESE_LYNX -> "Siamese Lynxes";
+                case STRANDED_NYMPH -> "Stranded Nymph";
+                case CRETAN_BULL -> "Cretan Bull";
+                case HARPY -> "Harpy";
+                case GAIA_CONSTRUCT -> "Gaia Construct";
+                case MINOTAUR -> "Minotaur";
+            };
+        }
 
         /** The head a verdict's own creature wears, where it has one; else a kill creature by seed. */
         public static Creature of(Verdict v, long seed) {
             return switch (v) {
                 case RELIC -> CHAMPION;
-                case BRAIN_FOOD -> SPHINX;
+                case BRAIN_FOOD, LOOTING_VII -> SPHINX;
                 case CHIMERA -> INQUISITOR;
                 case FATEFUL_STINGER, MANTI_CORE -> MANTICORE;
                 case CROWN_OF_GREED, SHIMMERING_WOOL -> KING_MINOS;
+                case HILT_OF_REVELATIONS -> MINOS_HUNTER;
+                case CROCHET_TIGER_PLUSHIE -> SIAMESE_LYNX;
+                case WASHED_UP_SOUVENIR -> STRANDED_NYMPH;
+                case CRETAN_URN -> CRETAN_BULL;
+                case ANTIQUE_REMEDIES -> HARPY;
+                case DWARF_TURTLE_SHELMET -> GAIA_CONSTRUCT;
+                case DAEDALUS_STICK -> MINOTAUR;
                 default -> values()[(int) Math.floorMod(seed, 4)];
             };
         }
@@ -67,10 +99,15 @@ public final class ChopTimeline {
     public static final int SPARK = 0xFFE9B0;
     public static final int COLD_ASH = 0x3C4250, DRAINED = 0x8C94A4, NEUTRAL = 0x8A8A80, MOONSTONE = 0xBFC8DD,
             WISTERIA = 0x9F7BEA, THULIAN = 0xDE6FA1, VIRIDIAN = 0x3A8C6E, CARMINE = 0xC8003C, OLIVE = 0x6F6F0C;
+    /** The common creatures' drops: the Hilt's steel blue, the Plushie's amber, sea, terracotta, sage, shell green, gold. */
+    public static final int STEEL = 0x5B8DEF, AMBER = 0xF2A33A, SEA = 0x3FC1C9, TERRACOTTA = 0xC8693C, SAGE = 0xCFE3B4,
+            SHELL = 0x5FAE4B, DAEDAL = 0xFFAA00;
     /** The game's enchantment pink - Chimera's name, as its lore shows it. */
     public static final int ENCHANT_PINK = 0xFF55FF;
+    /** Looting VII's own colour (the user's pick, 2026-12-02): Egyptian blue, the Sphinx's. */
+    public static final int EGYPTIAN_BLUE = 0x1034A6;
 
-    static final int[] CYCLE_COLOURS = {MOONSTONE, WISTERIA, THULIAN, VIRIDIAN, CARMINE, MOONSTONE, WISTERIA, THULIAN};
+    static final int[] CYCLE_COLOURS = {MOONSTONE, WISTERIA, THULIAN, VIRIDIAN, CARMINE, EGYPTIAN_BLUE, WISTERIA, THULIAN};
     public static final long[] CYCLE_STEPS = cycleSteps();
 
     /** Half the head's width, and the block's top half-extents and height. */
@@ -101,12 +138,15 @@ public final class ChopTimeline {
         this.fleece = new FleeceEnding(this);
         this.heart = new HeartEnding(this);
         this.midas = new MidasEnding(this);
-        this.glint = new GlintEnding(this);
+        this.pages = new PagesEnding(this);
+        this.overflow = new OverflowEnding(this);
     }
 
-    private final GlintEnding glint;
+    private final PagesEnding pages;
+    private final OverflowEnding overflow;
 
-    public GlintEnding glint() { return glint; }
+    public PagesEnding pages() { return pages; }
+    public OverflowEnding overflow() { return overflow; }
 
     private final MidasEnding midas;
 
@@ -140,12 +180,15 @@ public final class ChopTimeline {
             case SHIMMERING_WOOL -> Ending.FLEECE;
             case MANTI_CORE -> Ending.HEART;
             case CROWN_OF_GREED -> Ending.MIDAS;
-            case CHIMERA -> Ending.GLINT;
+            case CHIMERA -> Ending.PAGES;
+            case LOOTING_VII -> Ending.OVERFLOW;
             default -> null;
         };
     }
 
     public Verdict verdict() { return verdict; }
+
+    // ------------------------------------------------------------------ Looting VII: the seventh rune
 
     // The player's settings for it (the menu's Diana section), fixed when it opens.
     private boolean simple, bannerOn = true;
@@ -171,13 +214,16 @@ public final class ChopTimeline {
     public float headYaw() { return headYaw; }
 
     public long total() {
+        // A common creature's drop comes every few minutes of a good hour: the plain ending, and a second shorter.
+        if (common()) return 7000;
         if (simple && verdict.win()) return 8000;
         return switch (verdict) {
             case BUST -> 4400;
             case UNKNOWN -> 5200;
             case RELIC -> RELIC_END;
             case BRAIN_FOOD -> BRAIN_END;
-            case CHIMERA -> GlintEnding.END;
+            case CHIMERA -> PagesEnding.END;
+            case LOOTING_VII -> OverflowEnding.END;
             case FATEFUL_STINGER -> StingEnding.END;
             case DYE -> HuntEnding.END;
             case SHIMMERING_WOOL -> FleeceEnding.END;
@@ -228,7 +274,8 @@ public final class ChopTimeline {
      * up again for the next - faster each time; the last wind-up is the longest.
      */
     public float[] cleaver(long t) {
-        float in = ease((t - 650) / 350f);
+        boolean xmas = com.butcher.Seasonal.christmas();
+        float in = xmas ? ease((t - SWAT_FROM) / 120f) : ease((t - 650) / 350f);
         if (in <= 0f) return null;
         float raised = -1.35f;
         int next = 0;
@@ -253,6 +300,8 @@ public final class ChopTimeline {
                 y = py + (ty + 2f - py) * out;
                 // The last wind-up trembles.
                 if (next == 3 && t >= CYCLE) angle += 0.03f * (float) Math.sin(t / 18.0) * ease((t - CYCLE) / 300f);
+                // Christmas: it comes in from the side, flat first, and swats the Santa hat off on the way.
+                if (next == 0 && xmas) x += swatOffset(t);
             }
         } else {
             // Through the head and into the block. A bust leaves it there; anything else pulls it away.
@@ -272,6 +321,45 @@ public final class ChopTimeline {
             }
         }
         return new float[]{x, y, angle, in};
+    }
+
+    /**
+     * Christmas: the cleaver's way in. Raised, it sweeps in from the far side (+X, away from the camera) and slows onto
+     * its first mark, leading with its flat; on the way its flat reaches the Santa hat and knocks it off towards the
+     * camera ({@code ChopScene.santaHat}), so the blade never passes through the hat. The same in every run.
+     */
+    public static final long SWAT_FROM = 650, SWAT_MS = 450;
+    /** How far out it starts, and where across the head its flat meets the hat (the hat's tip, outline included). */
+    static final float SWAT_REACH = 30f, HAT_EDGE = 2.5f;
+
+    /** How far the swat still has the blade to the side of its first mark. */
+    float swatOffset(long t) {
+        float q = 1f - clamp((t - SWAT_FROM) / (float) SWAT_MS);
+        return SWAT_REACH * q * q * q;
+    }
+
+    private float swatQ() {
+        // strikeX[0] + SWAT_REACH * q^3 = HAT_EDGE
+        return (float) Math.cbrt(Math.max(0.001f, (HAT_EDGE - strikeX[0]) / SWAT_REACH));
+    }
+
+    /** When the blade's flat reaches the hat. */
+    /**
+     * Christmas: whether the creature wears the Santa hat. King Minos does not - his crown is on his head, and the
+     * first blow knocks it off (ChopActs); he gets holly on the crown instead. The creature, never the drop.
+     */
+    public boolean wearsHat() {
+        return creature != Creature.KING_MINOS;
+    }
+
+    public long hatKnock() {
+        return SWAT_FROM + Math.round((1f - swatQ()) * SWAT_MS);
+    }
+
+    /** How fast the blade is still moving when it hits, units a second: the hat flies off faster than that. */
+    public float swatSpeed() {
+        float q = swatQ();
+        return 3f * SWAT_REACH * q * q / (SWAT_MS / 1000f);
     }
 
     /** Screen shake, pixels: each blow, the split hardest. */
@@ -294,6 +382,11 @@ public final class ChopTimeline {
             float[] e = sting.shake(real);
             sx += e[0];
             sy += e[1];
+        }
+        if ((ending() == Ending.PAGES || ending() == Ending.OVERFLOW) && t >= SPLIT) {
+            float h = ending() == Ending.PAGES ? pages.shake(t) : overflow.shake(t);
+            sx += h * (float) Math.sin(t * 0.37);
+            sy += h * (float) Math.cos(t * 0.29);
         }
         if (ending() == Ending.HUNT && t >= SPLIT) {
             float h = hunt.shake(t);
@@ -348,9 +441,17 @@ public final class ChopTimeline {
             case RELIC -> MOONSTONE;
             case BRAIN_FOOD -> WISTERIA;
             case CHIMERA -> THULIAN;
+            case LOOTING_VII -> EGYPTIAN_BLUE;
             case FATEFUL_STINGER, MANTI_CORE -> VIRIDIAN;
             case CROWN_OF_GREED, SHIMMERING_WOOL -> CARMINE;
             case DYE -> OLIVE;
+            case HILT_OF_REVELATIONS -> STEEL;
+            case CROCHET_TIGER_PLUSHIE -> AMBER;
+            case WASHED_UP_SOUVENIR -> SEA;
+            case CRETAN_URN -> TERRACOTTA;
+            case ANTIQUE_REMEDIES -> SAGE;
+            case DWARF_TURTLE_SHELMET -> SHELL;
+            case DAEDALUS_STICK -> DAEDAL;
         };
     }
 
@@ -419,7 +520,8 @@ public final class ChopTimeline {
         return switch (verdict) {
             case RELIC -> RELIC_ARRIVE;
             case BRAIN_FOOD -> BRAIN_ARRIVE;
-            case CHIMERA -> GlintEnding.ARRIVE;
+            case CHIMERA -> PagesEnding.ARRIVE;
+            case LOOTING_VII -> OverflowEnding.ARRIVE;
             case FATEFUL_STINGER -> StingEnding.ARRIVE;
             case DYE -> HuntEnding.ARRIVE;
             case SHIMMERING_WOOL -> FleeceEnding.ARRIVE;
@@ -498,14 +600,20 @@ public final class ChopTimeline {
         float ax = cx + dx * 4f * up, ay = cy + 5f * up, az = cz + dz * 4f * up;
         long vStart = at + 400;
         float q = clamp((t - vStart) / (float) (RELIC_CONVERGE - vStart));
-        float qe = (float) Math.pow(q, 1.6);
-        float rA = r0 + 4f;
-        float theta = (float) Math.atan2(cz, cx) + 7.5f * q * q * side;
-        float rad = rA * (1f - qe);
+        int h = hash(i * 16 + j * 4 + k, 9), g = hash(i * 16 + j * 4 + k, 21);
+        // Chaos (the user, 2026-12-02: it was "too much like a perfect circle"). Each chunk goes round at its own
+        // speed, on its own orbit tilted out of the level, swinging in and out, bobbing, and closing in at its own
+        // rate - all of it dying away as it nears the moon, so every one still arrives exactly there.
+        float speed = 0.55f + 0.95f * (g & 255) / 255f, phase = (g >>> 8 & 255) / 255f * 6.2832f;
+        float tilt = ((g >>> 16 & 255) / 255f - 0.5f) * 1.5f, pull = 1.25f + 0.9f * (g >>> 24 & 15) / 15f;
+        float qe = (float) Math.pow(q, pull), loose = 1f - qe;
+        float rA = r0 + 3f + 3.5f * ((h >>> 12 & 15) / 15f);
+        float theta = (float) Math.atan2(cz, cx) + (7.5f * speed * q * q + 1.1f * (float) Math.sin(q * 8f + phase) * loose) * side;
+        float rad = rA * loose * (1f + 0.45f * (float) Math.sin(q * 6.5f + phase * 1.7f) * loose);
         float yA = cy + 5f;
-        float bx = MOON_X + (float) Math.cos(theta) * rad, by = yA + (MOON_Y - yA) * qe, bz = MOON_Z + (float) Math.sin(theta) * rad;
+        float lift = (float) Math.sin(theta + phase) * rad * tilt + 2.2f * (float) Math.sin(q * 10f + phase * 2.3f) * loose;
+        float bx = MOON_X + (float) Math.cos(theta) * rad, by = yA + (MOON_Y - yA) * qe + lift, bz = MOON_Z + (float) Math.sin(theta) * rad;
         float w = ease((tau - 0.3f) / 0.5f);
-        int h = hash(i * 16 + j * 4 + k, 9);
         float spin = 1f + 2.5f * q;
         return new float[]{
                 ax + (bx - ax) * w, ay + (by - ay) * w, az + (bz - az) * w,
@@ -521,6 +629,7 @@ public final class ChopTimeline {
             if (t < HuntEnding.SHOCK) return new float[]{0f, 1f};
             return new float[]{-22f * easeIn((t - HuntEnding.SHOCK) / 500f), 1f - ease((t - HuntEnding.SHOCK) / 320f)};
         }
+        if (ending() == Ending.OVERFLOW) return overflow.fall(t);
         if (ending() == Ending.MIDAS) {
             long at = MidasEnding.ARRIVE - 300;
             return t < at ? new float[]{0f, 1f} : new float[]{-14f * easeIn((t - at) / 900f), 1f - ease((t - at) / 600f)};
@@ -528,7 +637,7 @@ public final class ChopTimeline {
         // A normal win: once the drop is up, the block and the halves sink away under it, so the
         // drop, its name and its price stand alone.
         if (verdict.win() && !unmade()) {
-            long at = thinks() ? BRAIN_ARRIVE : ending() == Ending.GLINT ? GlintEnding.ARRIVE - 200
+            long at = thinks() ? BRAIN_ARRIVE : ending() == Ending.PAGES ? PagesEnding.ARRIVE - 200
                     : ending() == Ending.STING ? StingEnding.PULL + 100
                     : ending() == Ending.FLEECE ? FleeceEnding.WIND + 500
                     : ending() == Ending.HEART ? HeartEnding.FLAPPED : ARRIVE + 300;
@@ -788,32 +897,66 @@ public final class ChopTimeline {
     }
 
     public boolean cheap() {
-        return verdict == Verdict.BRAIN_FOOD || verdict == Verdict.CROWN_OF_GREED || verdict == Verdict.FATEFUL_STINGER;
+        return verdict == Verdict.BRAIN_FOOD || verdict == Verdict.CROWN_OF_GREED || verdict == Verdict.FATEFUL_STINGER
+                || common();
+    }
+
+    /** One of the seven common creatures' drops: the plain ending, the drop rising out of the split. */
+    public boolean common() {
+        return common(verdict);
+    }
+
+    /** Whether {@code v} is one of the seven common creatures' drops (Hilt of Revelations ... Daedalus Stick). */
+    public static boolean common(Verdict v) {
+        return v != null && v.ordinal() >= Verdict.HILT_OF_REVELATIONS.ordinal() && v.ordinal() <= Verdict.DAEDALUS_STICK.ordinal();
+    }
+
+    /** Whether {@code c} is one of the seven common creatures: their kills play only if the menu says so. */
+    public static boolean common(Creature c) {
+        return c != null && c.ordinal() >= Creature.MINOS_HUNTER.ordinal();
     }
 
     private String[] lines;
 
     /**
      * The odds line and the count line. Odds are the Empyrean drop chances before Magic Find, from
-     * the wiki (hypixelskyblock.minecraft.wiki, checked 2026-09-28); the count is filled in by the
-     * screen from stats once those are kept.
+     * the wiki (hypixelskyblock.minecraft.wiki, checked 2026-12-02 - the 0.27.3 update of Nov 17 raised most of them);
+     * the count is filled in by the screen from stats once those are kept.
      */
     private static String[] defaultLines(Verdict v, Creature c) {
         return switch (v) {
-            case RELIC -> new String[]{"1 in ~2,500 Minos Champions", "Your 1st Minos Relic"};
-            case BRAIN_FOOD -> new String[]{"1 in ~200 Sphinxes", "Your 1st Brain Food"};
-            case CHIMERA -> new String[]{"1 in ~80 Minos Inquisitors", "Your 1st Chimera I"};
-            case FATEFUL_STINGER -> new String[]{"1 in ~200 Manticores", "Your 1st Fateful Stinger"};
-            case MANTI_CORE -> new String[]{"1 in ~500 Manticores", "Your 1st Manti-core"};
-            case CROWN_OF_GREED -> new String[]{"1 in ~50 King Minos kills", "Your 1st Crown of Greed"};
-            case SHIMMERING_WOOL -> new String[]{"1 in ~500 King Minos kills", "Your 1st Shimmering Wool"};
+            case RELIC -> new String[]{"1 in ~667 Minos Champions", "Your 1st Minos Relic"};
+            case BRAIN_FOOD -> new String[]{"1 in ~100 Sphinxes", "Your 1st Brain Food"};
+            case CHIMERA -> new String[]{"1 in ~40 Minos Inquisitors", "Your 1st Chimera I"};
+            case LOOTING_VII -> new String[]{"1 in ~200 Sphinxes", "Your 1st Looting VII"};
+            case FATEFUL_STINGER -> new String[]{"1 in ~67 Manticores", "Your 1st Fateful Stinger"};
+            case MANTI_CORE -> new String[]{"1 in ~133 Manticores", "Your 1st Manti-core"};
+            case CROWN_OF_GREED -> new String[]{"1 in ~40 King Minos kills", "Your 1st Crown of Greed"};
+            case SHIMMERING_WOOL -> new String[]{"1 in ~133 King Minos kills", "Your 1st Shimmering Wool"};
             case DYE -> new String[]{switch (c) {
                 case MANTICORE -> "1 in ~10,000 Manticores";
                 case KING_MINOS -> "1 in ~10,000 King Minos kills";
                 case SPHINX -> "1 in ~50,000 Sphinxes";
                 case INQUISITOR -> "1 in ~50,000 Minos Inquisitors";
                 case CHAMPION -> "1 in ~250,000 Minos Champions";
+                case MINOTAUR -> "1 in ~250,000 Minotaurs";
+                case HARPY -> "1 in ~500,000 Harpies";
+                case GAIA_CONSTRUCT -> "1 in ~500,000 Gaia Constructs";
+                case MINOS_HUNTER -> "1 in ~1,000,000 Minos Hunters";
+                case SIAMESE_LYNX -> "1 in ~1,000,000 Siamese Lynxes";
+                case STRANDED_NYMPH -> "1 in ~1,000,000 Stranded Nymphs";
+                case CRETAN_BULL -> "1 in ~1,000,000 Cretan Bulls";
             }, "Your 1st Mythological Dye"};
+            // The common creatures' drops (the wiki, checked 2026-12-01): the chance grows with the creature's rarity,
+            // so each line gives the range.
+            case HILT_OF_REVELATIONS -> new String[]{"1 in ~100-200 Minos Hunters", "Your 1st Hilt of Revelations"};
+            case CROCHET_TIGER_PLUSHIE -> new String[]{"1 in ~200-400 Siamese Lynxes", "Your 1st Crochet Tiger Plushie"};
+            case WASHED_UP_SOUVENIR -> new String[]{"1 in ~130-200 Stranded Nymphs", "Your 1st Washed-up Souvenir"};
+            case CRETAN_URN -> new String[]{"1 in ~130-200 Cretan Bulls", "Your 1st Cretan Urn"};
+            case ANTIQUE_REMEDIES -> new String[]{"1 in ~100-130 Harpies", "Your 1st Antique Remedies"};
+            case DWARF_TURTLE_SHELMET -> new String[]{"1 in ~100-130 Gaia Constructs", "Your 1st Dwarf Turtle Shelmet"};
+            case DAEDALUS_STICK -> new String[]{"1 in ~250-330 Minotaurs", "Your 1st Daedalus Stick"};
+            // The wiki, 2026-12-04: 0.5% from a Sphinx of either rarity.
             default -> new String[0];
         };
     }
@@ -879,6 +1022,7 @@ public final class ChopTimeline {
         if (ending() == Ending.STING && t >= StingEnding.IMPACT) f += 0.22f * (float) Math.exp(-(t - StingEnding.IMPACT) / 60.0);
         if (ending() == Ending.HUNT && t >= HuntEnding.GEYSER) f += 0.2f * (float) Math.exp(-(t - HuntEnding.GEYSER) / 90.0);
         if (ending() == Ending.HUNT && t >= HuntEnding.SHOCK) f += 0.3f * (float) Math.exp(-(t - HuntEnding.SHOCK) / 110.0);
+        if (ending() == Ending.OVERFLOW && t >= OverflowEnding.SNAP) f += 0.22f * (float) Math.exp(-(t - OverflowEnding.SNAP) / 100.0);
         return f;
     }
 
@@ -904,7 +1048,8 @@ public final class ChopTimeline {
                 case BUST -> -2f * ease((t - SPLIT) / 1000f);
                 case RELIC -> -30f * ease((t - RELIC_PEEL) / 6000f);
                 case BRAIN_FOOD -> -18f * ease((t - SPLIT) / 5000f);
-                case CHIMERA -> glint.yaw(t);
+                case CHIMERA -> pages.yaw(t);
+                case LOOTING_VII -> overflow.yaw(t);
                 case FATEFUL_STINGER -> sting.yaw(t);
                 case DYE -> hunt.yaw(t);
                 case SHIMMERING_WOOL -> fleece.yaw(t);
@@ -938,7 +1083,8 @@ public final class ChopTimeline {
             z -= 0.45f * ease((t - RELIC_PEEL) / 2600f);
             return z + (0.85f - z) * ease((t - RELIC_FALL) / 1800f);
         }
-        if (ending() == Ending.GLINT) return glint.zoom(t);
+        if (ending() == Ending.PAGES) return pages.zoom(t);
+        if (ending() == Ending.OVERFLOW) return overflow.zoom(t);
         if (ending() == Ending.STING) return sting.zoom(t);
         if (ending() == Ending.HUNT) return hunt.zoom(t);
         if (ending() == Ending.FLEECE) return fleece.zoom(t);
@@ -958,7 +1104,8 @@ public final class ChopTimeline {
         if (t >= SPLIT && ending() == Ending.FLEECE) return fleece.focus(t);
         if (t >= SPLIT && ending() == Ending.HEART) return heart.focus(t);
         if (t >= SPLIT && ending() == Ending.MIDAS) return midas.focus(t);
-        if (t >= SPLIT && ending() == Ending.GLINT) return glint.focus(t);
+        if (t >= SPLIT && ending() == Ending.PAGES) return pages.focus(t);
+        if (t >= SPLIT && ending() == Ending.OVERFLOW) return overflow.focus(t);
         if (t >= SPLIT) {
             if (verdict.win() && !special()) y += ITEM_TOP * 0.45f * itemRise(t);
             if (thinks()) y += ITEM_TOP * 0.4f * brainRise(t);

@@ -170,6 +170,7 @@ public final class GauntletScene {
         // The dim - or, once it has snapped, the void the world crumbles into.
         if (!snapped) c.fill(0, 0, w, h, ChopScene.alpha(0.82f * master * ChopScene.dimScale) | 0x07060A);
         else c.fill(0, 0, w, h, ChopScene.alpha(master) | 0x040307);
+        Snow.screen(c::fill, w, h, SlayerFx.gridFor(h), t, master);
 
         // The camera: in close for the build, a little closer through the charge, a kick on each beat; shake.
         float zoom = 1f + 0.05f * GauntletTimeline.hang(t) + 0.14f * tl.charge(t);
@@ -289,6 +290,7 @@ public final class GauntletScene {
             jade = Math.round(0xC0 + 0x28 * glint) << 24 | 0x008C58;
         }
         for (NucleusModel.Box b : MODEL.boxes) NucleusModel.box(HAND, b, poses.get(b.part()), jade, cam, MODEL);
+        if (com.butcher.Seasonal.christmas()) ribbon(poses.get("Static"), jade, cam);
         float ch = tl.charge(t);
         for (int k = 0; k < 5; k++) {
             if (mats[k] == null) continue;
@@ -304,6 +306,25 @@ public final class GauntletScene {
         if (dust >= 0f) dissolve(c, dust, t, tl.storm());
         HAND.fade(master);
         c.image("gauntlet_hand", HAND.px, HAND.w, HAND.h, HAND.x, HAND.y, HAND.w / HAND.scale, HAND.h / HAND.scale);
+    }
+
+    private static final int RIBBON = 0xC8202A, RIBBON_DARK = 0x8E1420;
+
+    /**
+     * Christmas: a red ribbon round the wrist's cuff (y -17 .. -13 of the model), over the strip down its front, tied in
+     * a bow there - two loops, the knot, two tails. It turns to jade with the rest in the Jade Storm.
+     */
+    private static void ribbon(float[] m, int add, NucleusModel.Cam cam) {
+        NucleusModel.solid(HAND, WHITE_SLOT, m, -19.9f, 19.9f, -17f, -13f, -13.5f, 13.5f, RIBBON, add, cam);
+        NucleusModel.solid(HAND, WHITE_SLOT, m, -3.3f, 3.3f, -17f, -13f, 13.5f, 14.8f, RIBBON, add, cam);
+        float[] knot = NucleusModel.moved(m, 0f, -15f, 15.4f);
+        for (int side = -1; side <= 1; side += 2) {
+            float[] loop = NucleusModel.spun(knot, 0f, 0f, side * 0.38f);
+            NucleusModel.solid(HAND, WHITE_SLOT, loop, side < 0 ? -7f : 1f, side < 0 ? -1f : 7f, -2.3f, 2.5f, -0.7f, 0.7f, RIBBON, add, cam);
+            float[] tail = NucleusModel.spun(NucleusModel.moved(knot, side * 1.1f, -1f, -0.2f), 0f, 0f, side * 0.3f);
+            NucleusModel.solid(HAND, WHITE_SLOT, tail, -1.1f, 1.1f, -7.5f, 0f, -0.4f, 0.4f, RIBBON_DARK, add, cam);
+        }
+        NucleusModel.solid(HAND, WHITE_SLOT, knot, -1.3f, 1.3f, -1.3f, 1.3f, -0.4f, 1.1f, RIBBON_DARK, add, cam);
     }
 
     /** The way a socket's stone faces, in the world (the hand turned). */

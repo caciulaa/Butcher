@@ -124,6 +124,7 @@ public final class EruptionScene {
         float master = tl.master(t);
         c.fill(0, 0, w, h, ChopScene.alpha(tl.dim(t) * ChopScene.dimScale) | 0x0A0606);
         if (master <= 0.01f) return;
+        Snow.screen(c::fill, w, h, Snow.unitFor(h), tl.phys(t), master);
         ChopScene.sceneAlpha = master;
         ChopScene.lightCount = 0;
         ChopScene.gild = null;
@@ -159,7 +160,7 @@ public final class EruptionScene {
         ChopScene.sp = (float) Math.sin(pitch);
         // A slow push in through the build-up, the cone shaking the camera in the hang.
         float push = 1f + 0.1f * ease(t / (float) EruptionTimeline.REVEAL);
-        ChopScene.size = h * 1.2f / 128f * push;
+        ChopScene.size = h * 1.2f / 128f * push * zoom;
         ChopScene.fx = 0f;
         ChopScene.fy = 14f;
         ChopScene.fz = 0f;
@@ -890,10 +891,16 @@ public final class EruptionScene {
                 // Lighter than it was (#8A8088), so basalt's own stripes show (the review, E4).
                 box(x, cy, z, 8f, 8f, 8f, AX, AY, AZ, side, SLOT_BASALT, 0xB0A8B0, 0, false);
                 if (b == blocks - 1) box(x, cy, z, 8f, 8f, 8f, AX, AY, AZ, top, SLOT_BASALT_TOP, 0xC0B8C0, 0, false);
+                // Christmas: a layer of snow on the top block, as the game's snow layer lies - two pixels deep.
+                // Not on a lone block: it sits awash in the lava, and its snow took the lava's glow and read as a pink slab.
+                if (b == blocks - 1 && blocks > 1 && com.butcher.Seasonal.christmas())
+                    box(x, cy + 9f, z, 8f, 1f, 8f, AX, AY, AZ, SNOW_UV, SLOT_SNOW, 0xE8ECF4, 0, false);
                 onGpu(from);
             }
         }
     }
+
+    private static final float[][] SNOW_UV = {{0, 0, 1, 0.125f}, {0, 0, 1, 0.125f}, {0, 0, 1, 1}, null, {0, 0, 1, 0.125f}, {0, 0, 1, 0.125f}};
 
     private static int nextGroup;
 
@@ -1372,6 +1379,8 @@ public final class EruptionScene {
     static final int SLOT_STONE = 8;
     /** The basalt pillars at the sides: GPU-only slots, the column's side and its top. */
     static final int SLOT_BASALT = 9, SLOT_BASALT_TOP = 10;
+    /** Christmas: snow lying on the pillars' tops (GPU-only). */
+    static final int SLOT_SNOW = 11;
     /** The bust's guaranteed drop, adopted from Hypixel's pack per creature ("eruption_sure_jawbus"...). */
     public static final String TEX_SURE = "eruption_sure_";
     public static final String TEX_BASALT_SIDE = "eruption_basalt_side", TEX_BASALT_TOP = "eruption_basalt_top";
@@ -1385,11 +1394,13 @@ public final class EruptionScene {
             case SLOT_STONE -> TEX_BLACKSTONE;
             case SLOT_BASALT -> TEX_BASALT_SIDE;
             case SLOT_BASALT_TOP -> TEX_BASALT_TOP;
+            case SLOT_SNOW -> com.butcher.render.art.ChristmasArt.TEX_SNOW;
             default -> null;
         };
     }
 
-    private static final int[][] GPU_SIZE = {null, null, null, {16, 48}, {16, 48}, {16, 320}, {64, 64}, null, {16, 16}, {16, 16}, {16, 16}};
+    private static final int[][] GPU_SIZE = {null, null, null, {16, 48}, {16, 48}, {16, 320}, {64, 64}, null, {16, 16}, {16, 16}, {16, 16},
+            {16, 16}};
 
     /**
      * Draws plain cubes as GUI quads: blocks far to near, each block's faces turned to the camera; an outline pass
@@ -1525,6 +1536,7 @@ public final class EruptionScene {
         if (tl.ending() == Ending.KUUDRA) swellRings(layer, tl, t, g, a);
         if (tl.ending() == Ending.VIAL) mushroom(c, layer, tl, t, g, a);
         smoke(layer, tl, t, pt, w, h, g, a);
+        if (com.butcher.Seasonal.christmas()) hiss(layer, pt, g, a);
         if (tl.drop().win()) {
             float show = ease((t - tl.arrive() + 300) / 500f);
             if (show > 0f) {
@@ -1544,6 +1556,13 @@ public final class EruptionScene {
         if (tl.ending() == Ending.PINCER) clacks(c, layer, tl, t, g, a);
         if (tl.ending() == Ending.FLASH) arcs(c, layer, tl, t, g, a);
         if (!tl.drop().win() && t >= EruptionTimeline.SLUMP - 20) slumpSteam(layer, tl, t, g, a);
+        if (!tl.drop().win() && t >= EruptionTimeline.SLUMP) {
+            // Christmas: the vent coughs up coal as it slumps; it lands on the crust in front.
+            ChopScene.project(0f, 0f, 36f);
+            float floor = ChopScene.P[1];
+            ChopScene.project(0f, 40f - 10f * Math.max(0f, tl.cool(t)), 0f);
+            Coal.burst(layer::fill, ChopScene.P[0], ChopScene.P[1], floor, g, t - EruptionTimeline.SLUMP, tl.seed() + 23, a);
+        }
         if (tl.ending() == Ending.END_TIMES) bookFire(layer, tl, t, g, a);
         if (tl.ending() == Ending.VIAL) meltdown(c, layer, tl, t, g, a);
         if (tl.ending() == Ending.KUUDRA) carmineRain(layer, tl, t, w, h, g, a);
@@ -1551,6 +1570,40 @@ public final class EruptionScene {
 
     static void sq(CrystalVeins.Fill layer, float x, float y, float s, float g, int argb) {
         layer.fill(Math.round(x / g) * g, Math.round(y / g) * g, s, s, argb);
+    }
+
+    /**
+     * Christmas: snowflakes falling onto the lava, each going up in a little puff of steam where it lands. On the scene's
+     * stopped-able clock and nothing else, so the same on every run, and they hang with everything in Kuudra's freeze.
+     */
+    static void hiss(CrystalVeins.Fill layer, long pt, float g, float a) {
+        final int n = 36;
+        for (int k = 0; k < n; k++) {
+            long period = 2400 + 37L * k;
+            long local = pt + 911L * k;
+            long cycle = Math.floorDiv(local, period);
+            float ph = Math.floorMod(local, period) / (float) period;
+            long hsh = (k * 0x9E3779B97F4A7C15L) ^ (cycle * 0xC2B2AE3D27D4EB4FL);
+            hsh ^= hsh >>> 31;
+            hsh *= 0xBF58476D1CE4E5B9L;
+            hsh ^= hsh >>> 29;
+            float fx = ((hsh & 0xFFFF) / 65536f - 0.5f) * 180f, fz = ((hsh >>> 16 & 0xFFFF) / 65536f - 0.6f) * 90f;
+            if (ph < 0.75f) {
+                float f = ph / 0.75f;
+                ChopScene.project(fx + 3f * (float) Math.sin(ph * 9f + k), 70f * (1f - f), fz);
+                sq(layer, ChopScene.P[0], ChopScene.P[1], g, g, Math.round(220 * a) << 24 | 0xF4F8FF);
+            } else {
+                // The hiss: three puffs rising off the spot and thinning out.
+                float s = (ph - 0.75f) / 0.25f;
+                ChopScene.project(fx, 0f, fz);
+                for (int p = 0; p < 3; p++) {
+                    float x = ChopScene.P[0] + (p - 1) * g + (float) Math.sin(s * 5f + p) * g * 0.6f;
+                    float y = ChopScene.P[1] - (2f + 7f * s) * g - p * g;
+                    int al = Math.round(170 * a * (1f - s) * (p == 1 ? 1f : 0.7f));
+                    if (al > 4) sq(layer, x, y, g, g, al << 24 | 0xE6E6EA);
+                }
+            }
+        }
     }
 
     /** Embers rising off the lava across the whole width - the sides' fill, in the lava's colour. */
@@ -2251,6 +2304,8 @@ public final class EruptionScene {
 
     /** The menu's banner switch, set by the screen each frame. */
     public static boolean showBanner = true;
+    /** Smaller than the screen's height would make it: a double draws each scene in its half (EruptionScreen). */
+    public static float zoom = 1f;
     /** "your 3rd" after the odds, set by the screen each frame; null for a test. */
     public static String nthNote;
 }

@@ -25,6 +25,10 @@ public final class PackTextures {
     private static final Map<String, int[]> SIZES = new HashMap<>();
     /** An animated texture's frames (in play order) and ticks per frame, by bank key; absent for a still one. */
     private static final Map<String, Anim> ANIMS = new HashMap<>();
+    /** Every texture's pixels (ARGB, row by row, the whole strip for an animated one), by bank key - for the 3D item. */
+    private static final Map<String, int[]> PIXELS = new HashMap<>();
+    /** An item model's flat texture path, or "" when it has none (a block, a layered or tinted item), by model id. */
+    private static final Map<String, String> ITEM_TEXTURES = new HashMap<>();
 
     public record Anim(int[] frames, int[] ticks, boolean interpolate, int count) {}
 
@@ -42,6 +46,7 @@ public final class PackTextures {
                 if (img == null) return null;
                 size = new int[]{img.getWidth(), img.getHeight()};
                 SIZES.put(key, size);
+                PIXELS.put(key, img.getRGB(0, 0, size[0], size[1], null, 0, size[0]));
             } catch (Exception e) {
                 return null;
             }
@@ -124,5 +129,85 @@ public final class PackTextures {
         int next = a.frames()[(i + 1) % a.frames().length];
         float k = a.interpolate() ? Math.min(1f, tick / a.ticks()[i]) : 0f;
         return new float[]{a.frames()[i], next, k};
+    }
+
+    public static int height(String key) {
+        int[] s = SIZES.get(key);
+        return s == null ? 16 : s[1];
+    }
+
+    /** The texture's pixels (ARGB, the whole strip), or null if it was never read. */
+    public static int[] pixels(String key) {
+        return PIXELS.get(key);
+    }
+
+    /**
+     * The flat texture an item model is drawn with ("minecraft:textures/item/diamond.png" for "minecraft:diamond"), or
+     * null when it is not one flat layer: a block, an item with an overlay or a tint, or anything the game builds
+     * specially. Read through the loaded packs: the item's definition (items/), its model, and the models it inherits,
+     * until one names layer0 and the chain reaches the game's generated item.
+     */
+    public static String itemTexture(String model) {
+        if (model == null) return null;
+        String known = ITEM_TEXTURES.get(model);
+        if (known != null) return known.isEmpty() ? null : known;
+        String found = null;
+        try {
+            found = resolveItem(model);
+        } catch (Exception e) {
+            found = null;
+        }
+        ITEM_TEXTURES.put(model, found == null ? "" : found);
+        return found;
+    }
+
+    private static String resolveItem(String model) throws Exception {
+        Identifier item = Identifier.tryParse(model);
+        if (item == null) return null;
+        String modelId = null;
+        JsonObject def = json(Identifier.fromNamespaceAndPath(item.getNamespace(), "items/" + item.getPath() + ".json"));
+        if (def != null && def.has("model") && def.get("model").isJsonObject()) {
+            JsonObject m = def.getAsJsonObject("model");
+            String type = m.has("type") ? m.get("type").getAsString() : "";
+            if (!type.endsWith("model") || m.has("tints") || !m.has("model")) return null;
+            modelId = m.get("model").getAsString();
+        }
+        if (modelId == null) modelId = item.getNamespace() + ":item/" + item.getPath();
+        String layer0 = null;
+        boolean generated = false;
+        for (int depth = 0; depth < 8 && modelId != null; depth++) {
+            Identifier mid = Identifier.tryParse(modelId);
+            if (mid == null) return null;
+            String path = mid.getPath();
+            if (path.equals("item/generated") || path.equals("builtin/generated") || path.startsWith("item/handheld")) {
+                generated = true;
+                break;
+            }
+            JsonObject m = json(Identifier.fromNamespaceAndPath(mid.getNamespace(), "models/" + path + ".json"));
+            if (m == null) return null;
+            if (m.has("elements")) return null;
+            if (m.has("textures")) {
+                JsonObject tex = m.getAsJsonObject("textures");
+                if (tex.has("layer1")) return null;
+                if (layer0 == null && tex.has("layer0")) layer0 = tex.get("layer0").getAsString();
+            }
+            modelId = m.has("parent") ? m.get("parent").getAsString() : null;
+            if (modelId != null && !modelId.contains(":")) modelId = "minecraft:" + modelId;
+        }
+        if (!generated || layer0 == null) return null;
+        Identifier tex = Identifier.tryParse(layer0.contains(":") ? layer0 : "minecraft:" + layer0);
+        if (tex == null) return null;
+        return tex.getNamespace() + ":textures/" + tex.getPath() + ".png";
+    }
+
+    private static JsonObject json(Identifier id) {
+        var res = Minecraft.getInstance().getResourceManager().getResource(id);
+        if (res.isEmpty()) return null;
+        try (InputStream in = res.get().open()) {
+            var e = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return e.isJsonObject() ? e.getAsJsonObject() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

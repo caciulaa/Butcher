@@ -40,8 +40,10 @@ public final class HeadSkins {
     public static final HeadSkins DIANA = new HeadSkins("/assets/butcher/diana_heads.json", "diana_head_");
     /** Diana's creatures' own heads - from the NEU repo's bestiary - keyed by ChopTimeline.Creature name. */
     public static final HeadSkins CREATURES = new HeadSkins("/assets/butcher/creature_heads.json", "creature_head_");
-    /** The Fishing Festival's Megalodon pet - NEU repo, MEGALODON;4 (both rarities share the skin). */
+    /** The Fishing Festival's Megalodon pet - NEU repo, MEGALODON;4 (every rarity shares the skin). */
     public static final HeadSkins FISHING = new HeadSkins("/assets/butcher/fishing_heads.json", "fishing_head_");
+    /** Dungeon drops: the Necron Dye - NEU repo. */
+    public static final HeadSkins DUNGEON = new HeadSkins("/assets/butcher/dungeon_heads.json", "dungeon_head_");
     /** The slayers' head drops - NEU repo: both Archfiend Dice, the Flame Dye, the Scorched Power Crystal. */
     public static final HeadSkins SLAYER = new HeadSkins("/assets/butcher/slayer_heads.json", "slayer_head_");
     /** Lava fishing: the rare creatures' bestiary heads (by display name) and the head drops (by NEU ID). */
@@ -57,6 +59,8 @@ public final class HeadSkins {
      * when they became paper with a pack model - the skins are still Hypixel's.
      */
     public static final HeadSkins NUCLEUS = new HeadSkins("/assets/butcher/nucleus_heads.json", "nucleus_head_");
+    /** The Ender Dragon's two head drops - the pet (the same skin for both rarities) and the Pearlescent Dye - NEU repo. */
+    public static final HeadSkins DRAGON = new HeadSkins("/assets/butcher/dragon_heads.json", "dragon_head_");
 
     private final String resource, bankPrefix;
     private Map<String, String> blobs;
@@ -94,7 +98,7 @@ public final class HeadSkins {
         return blobs().get(name);
     }
 
-    /** A bundled set by its short name ("vanguard", "diana", "creatures", "fishing", "slayer", "lava", "scatha", "revtara", "garden", "nucleus"), or null. */
+    /** A bundled set by its short name ("vanguard", "diana", "creatures", "fishing", "slayer", "lava", "scatha", "revtara", "garden", "nucleus", "dungeon"), or null. */
     public static HeadSkins named(String set) {
         return switch (set) {
             case "vanguard" -> VANGUARD;
@@ -107,6 +111,8 @@ public final class HeadSkins {
             case "revtara" -> REVTARA;
             case "garden" -> GARDEN;
             case "nucleus" -> NUCLEUS;
+            case "dragon" -> DRAGON;
+            case "dungeon" -> DUNGEON;
             default -> null;
         };
     }

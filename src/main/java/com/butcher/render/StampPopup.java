@@ -108,7 +108,8 @@ public final class StampPopup {
             more = 0;
             return;
         }
-        if (!thumped && t >= FALL) {
+        // The thump a lead ahead of the stamp landing, so it is heard as it lands.
+        if (!thumped && t >= FALL - ButcherAudio.LEAD_MS) {
             thumped = true;
             ButcherAudio.onStamp(grade > 1, startedAt);
         }

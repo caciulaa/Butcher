@@ -28,12 +28,20 @@ public final class HeadCapture {
      * The heads still wanted, by their item name. Empty: the Paragon Shard was captured and is bundled in
      * slayer_heads.json, so nothing is asked of players. Add a name here to capture another.
      */
-    private static final Set<String> WANTED = Set.of();
+    private static final Set<String> WANTED = Set.of("Wood Chest", "Gold Chest", "Diamond Chest", "Emerald Chest", "Obsidian Chest",
+            "Bedrock Chest", "Wood", "Gold", "Diamond", "Emerald", "Obsidian", "Bedrock");
+    /**
+     * The dungeon reward chests' heads (for Necron's Chest, which draws the real Bedrock Chest) only off the screens they
+     * live on - Croesus, a run's chest list, a reward chest - never a furniture "Diamond Chest" in some other menu.
+     */
+    private static final java.util.regex.Pattern CHEST_SCREENS = java.util.regex.Pattern.compile(
+            "^(\\(\\d+/\\d+\\) )?Croesus$|^(Master )?(Mode )?(The )?Catacombs.*|^(Wood|Gold|Diamond|Emerald|Obsidian|Bedrock)( Chest)?$");
     private static final Set<String> captured = new HashSet<>();
 
     public static void tick(Minecraft client) {
         if (WANTED.isEmpty() || captured.size() == WANTED.size()) return;
         if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) return;
+        if (!CHEST_SCREENS.matcher(screen.getTitle().getString().replaceAll("§.", "").strip()).matches()) return;
         for (Slot slot : screen.getMenu().slots) {
             ItemStack stack = slot.getItem();
             if (stack == null || stack.isEmpty()) continue;

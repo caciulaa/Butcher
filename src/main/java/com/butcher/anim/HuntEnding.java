@@ -210,11 +210,35 @@ public final class HuntEnding {
 
     /** Head {@code k}'s place in the ring at {@code t}: {x, y, z, its yaw (radians, face outward)}. */
     public float[] ringPlace(int k, long t) {
-        double a = kingAngle() + slot[k] * Math.PI * 2 / HEADS + ringTurn(t);
-        float r = RING_R + (k == KING ? 1.5f : 0f);
+        float[] life = life(k, t);
+        double a = kingAngle() + slot[k] * Math.PI * 2 / HEADS + ringTurn(t) + life[1];
+        float r = RING_R + (k == KING ? 1.5f : 0f) + life[2];
         float x = (float) Math.cos(a) * r, z = (float) Math.sin(a) * r;
         float bob = 0.4f * (float) Math.sin(t / 380.0 + k);
-        return new float[]{x, RING_Y + (k == KING ? 1f : 0f) + bob, z, (float) Math.atan2(Math.cos(a), Math.sin(a))};
+        return new float[]{x, RING_Y + (k == KING ? 1f : 0f) + bob + life[0], z, (float) Math.atan2(Math.cos(a), Math.sin(a))};
+    }
+
+    /**
+     * How head {@code k} moves of its own once it has landed and settled (the user, 2026-12-02: they were "too still and
+     * don't feel like anything"): {up, along the ring (radians), out from it, yaw, pitch, roll, squash}. Each hops at its
+     * own rhythm and lands with a squash, shuffles a little along the ring and in and out, looks about and nods. It is in
+     * {@link #ringPlace}, which the arrow aims at, so the arrow still goes through each head where it really is.
+     */
+    float[] life(int k, long t) {
+        float on = ease((t - landing(k) - 300) / 600f);
+        if (on <= 0f) return new float[7];
+        long period = 900 + Math.round(800 * frac(k, 31)), off = Math.round(period * frac(k, 37));
+        long into = Math.floorMod(t + off, period);
+        float hopH = k == KING ? 1.1f : 1.3f + 0.9f * frac(k, 41);
+        float u = into / 330f, up = u < 1f ? hopH * 4f * u * (1f - u) : 0f;
+        float squash = u >= 1f && u < 1.7f ? (float) Math.sin(Math.PI * (u - 1f) / 0.7f) : 0f;
+        double p1 = frac(k, 43) * 6.283, p2 = frac(k, 47) * 6.283, p3 = frac(k, 53) * 6.283;
+        float along = 0.07f * (float) Math.sin(t / (520.0 + 300 * frac(k, 59)) + p1);
+        float out = 0.7f * (float) Math.sin(t / (610.0 + 260 * frac(k, 61)) + p2);
+        float yaw = 0.5f * (float) Math.sin(t / (640.0 + 300 * frac(k, 67)) + p3) + 0.25f * (float) Math.sin(t / 230.0 + p1);
+        float pitch = 0.16f * (float) Math.sin(t / (430.0 + 200 * frac(k, 71)) + p2) - (u < 1f ? 0.25f * (1f - 2f * u) : 0f);
+        float roll = 0.12f * (float) Math.sin(t / (510.0 + 250 * frac(k, 73)) + p1);
+        return new float[]{on * up, on * along, on * out, on * yaw, on * pitch, on * roll, on * squash};
     }
 
     /**
@@ -244,9 +268,11 @@ public final class HuntEnding {
             float spin = (1f - u) * (3f + (k % 3));
             return new float[]{x, y, z, place[3] + spin * 2.1f, spin * 1.3f, spin * 0.6f, h * (0.4f + 0.6f * g), 1f};
         }
-        // A squash as it lands, then hovering.
-        float squash = bump(t - land, 220);
-        return new float[]{place[0], place[1] - 0.6f * squash, place[2], place[3], 0f, 0f, h * (1f + 0.12f * squash), 1f};
+        // A squash as it lands, then alive: hopping, looking about (life).
+        float[] life = life(k, t);
+        float squash = Math.max(bump(t - land, 220), 0.8f * life[6]);
+        return new float[]{place[0], place[1] - 0.6f * squash, place[2], place[3] + life[3], life[4], life[5],
+                h * (1f + 0.12f * squash), 1f};
     }
 
     /** How much of head {@code k} the splash has painted, 0..1, from its landing. */

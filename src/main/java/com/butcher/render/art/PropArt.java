@@ -77,7 +77,7 @@ public final class PropArt {
         int s = 64;
         BufferedImage img = Paint.image(s, s);
         // Radial falloff written directly: a blurred shape would drag black in from the
-        // transparent surround, which is the trap CLAUDE.md records for the cave art.
+        // transparent surround, the same trap as in the cave art.
         float c = s / 2f;
         for (int y = 0; y < s; y++) {
             for (int x = 0; x < s; x++) {
@@ -145,6 +145,9 @@ public final class PropArt {
             g.setColor(Paint.shade(new Color(0x6B4630), 0.72f + rng.nextFloat() * 0.5f));
             g.fillRect(x, wd[1], 1, wd[3]);
         }
+
+        // Christmas: a candy-cane handle.
+        if (com.butcher.Seasonal.christmas()) ChristmasArt.candyPatch(img, wd);
 
         // ---- brass ------------------------------------------------------
         int[] br = com.butcher.render.model.CleaverMesh.BRASS;

@@ -26,6 +26,8 @@ public final class CrystalVeins {
 
     /** The Crystal Hollows' gemstones: ruby, amber, sapphire, jade, amethyst, topaz. */
     private static final int[] GEMS = {0xE04A4A, 0xF2A33A, 0x4A7BE0, 0x3FBF6B, 0xA04AE0, 0xF2E04A};
+    /** Christmas: the colour of the icicles the top row becomes. */
+    private static final int ICE = 0xA6DCF4;
 
     private record Crystal(float bx, float by, float angle, int length, int width, int gem, float arrival,
                            float r1, float r2) {}
@@ -57,6 +59,7 @@ public final class CrystalVeins {
         float u = unit;
         float diag = (float) Math.hypot(w, h);
         float cx = w / 2f, cy = h / 2f;
+        boolean icy = com.butcher.Seasonal.christmas();
         for (Crystal c : crystals) {
             float k = (growth - c.arrival) / 0.16f;
             if (k <= 0f) continue;
@@ -80,6 +83,8 @@ public final class CrystalVeins {
             }
             float len = Math.max(1f, c.length * grown * (1f - sink));
             int gem = c.gem;
+            // Christmas: the ones hanging from the top of the screen are icicles.
+            if (icy && c.by < 1f) gem = ICE;
             if (flare > 0f) gem = mix(gem, flareRgb, 0.75f * flare);
             raster(c, angle, len);
             float flash = end == End.SHATTER ? Math.max(0f, 1f - endT / 0.1f) : 0f;

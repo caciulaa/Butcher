@@ -160,6 +160,10 @@ public final class VanguardItems {
 
         ItemStack stack = vanilla(name);
         if (stack != null) {
+            // A flat item is a slab a texel thick that sways and turns (SolidItems); the item renderer otherwise.
+            String path = SolidItems.pathOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            if (path != null && SolidItems.draw(g, path, cx, cy, size, alpha / 255f,
+                    stack.has(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE))) return;
             if (alpha < 128) return;
             Matrix3x2fStack pose = g.pose();
             pose.pushMatrix();

@@ -25,7 +25,7 @@ import static com.butcher.render.SlayerFx.square;
  *   <li><b>Reaper</b> (Scythe Blade): the scythe drops in from above, raised to the right, and is drawn back with a
  *       tremble; then one swing like a pendulum's, square to the camera, through the stone and up the other side,
  *       leaving a smear as Diana's cleaver does; the top of the stone tips off backwards and falls flat in the grass.</li>
- *   <li><b>Shredded</b> (Shard of the Shredded): claw marks rip into the lid three times, then it blows apart in strips.</li>
+ *   <li><b>Shredded</b> (Shredded Sinew): claw marks rip into the lid three times, then it blows apart in strips.</li>
  *   <li><b>The Deep Dark</b> (Warden Heart): sculk spreads over the graveyard, pulsing on a heartbeat; the Warden climbs
  *       out of the coffin, roars a sonic boom at the camera, and sinks back leaving its heart beating in the air.</li>
  *   <li><b>The Wake</b> (Matcha Dye, the grandest): time stops; every grave in the yard bursts and the dead climb out to

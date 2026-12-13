@@ -48,7 +48,10 @@ import java.util.regex.Pattern;
 public final class DianaWatcher {
 
     public interface Listener {
-        /** One of the player's own four creatures has just died; its drop, if any, is not known yet. */
+        /**
+         * One of the player's own creatures has just died; its drop, if any, is not known yet. One of the four - or,
+         * while {@link DianaWatcher#common} is on, one of the seven common ones the player dug up.
+         */
         void kill(Creature creature);
 
         /** A drop worth the cutscene has been announced. */
@@ -72,6 +75,26 @@ public final class DianaWatcher {
         NAMES.put(Creature.SPHINX, "Sphinx");
     }
 
+    /**
+     * The seven common creatures (0.4.2), by the names their dig lines and nametags use - the first is the dig
+     * line's ("Uh oh! You dug out Siamese Lynxes!", the user's log, 2026-12-02; a nametag carries a rarity in front,
+     * "Venerable Gaia Construct"). The Lynxes are two mobs with names of their own. Followed only while
+     * {@link #common} is on, and only as the player's own dig: never on loot share, and they never hide the HUD.
+     */
+    private static final Map<Creature, String[]> COMMON = new java.util.LinkedHashMap<>();
+    static {
+        COMMON.put(Creature.MINOS_HUNTER, new String[]{"Minos Hunter"});
+        COMMON.put(Creature.SIAMESE_LYNX, new String[]{"Siamese Lynxes", "Siamese Lynx", "Bagheera", "Azrael"});
+        COMMON.put(Creature.STRANDED_NYMPH, new String[]{"Stranded Nymph"});
+        COMMON.put(Creature.CRETAN_BULL, new String[]{"Cretan Bull"});
+        COMMON.put(Creature.HARPY, new String[]{"Harpy"});
+        COMMON.put(Creature.GAIA_CONSTRUCT, new String[]{"Gaia Construct"});
+        COMMON.put(Creature.MINOTAUR, new String[]{"Minotaur"});
+    }
+
+    /** Whether the common creatures' kills are followed too: the menu's "Busts and drops". Set before every tick. */
+    public volatile boolean common;
+
     private static final Pattern DUG = Pattern.compile("You dug out (?:an? )?(.+?)!");
 
     /**
@@ -94,6 +117,8 @@ public final class DianaWatcher {
         Creature creature;
         long firstSeen;
         boolean owned, dead;
+        /** One of the seven common creatures: ours only by our own dig, and it never hides the HUD. */
+        boolean common;
         int ticksSeen;
         /** When this one last held the HUD hidden (arm), or 0. */
         long armedAt;
@@ -103,6 +128,8 @@ public final class DianaWatcher {
 
     private final Map<Integer, Mob> mobs = new HashMap<>();
     private final Map<Creature, Long> dugAt = new HashMap<>();
+    /** How many nametags a dig may still claim: one, but the Lynxes come as a pair. */
+    private final Map<Creature, Integer> claimsLeft = new HashMap<>();
     private Vec3 lastPos;
 
     /** How far apart a loot share line and a death can be and still be the same kill. */
@@ -150,16 +177,36 @@ public final class DianaWatcher {
      * below would hide the whole fight). Held for {@link #ARM_MS} after it last held, which also
      * covers the moment between the death and the cutscene opening, and a late loot share line.
      */
+
+    /**
+     * How low one of ours must be before the game's sounds are held back (audio/SoundHold): the drop's chime comes on
+     * the tick of the kill, before anything can know there was one, and a big last hit can come from well above the
+     * hide's threshold. A quarter of its health, or the hide's own threshold if that is higher.
+     */
+    public static final double HOLD_PCT = 25;
+    private volatile long holdUntil;
+
+    /** Whether the game's sounds should wait a moment: one of ours is close and low. Cheap, any thread. */
+    public boolean holding() {
+        return System.currentTimeMillis() < holdUntil;
+    }
+
     private void arm(double pct) {
         long now = System.currentTimeMillis();
+        boolean sharingNow = lastAnyShareAt >= 0 && now - lastAnyShareAt <= SHARING_MS;
+        double holdPct = Math.max(HOLD_PCT, pct);
+        for (Mob m : mobs.values()) {
+            if (m.dead || !(m.owned || sharingNow) || m.distSq > ARM_RADIUS * ARM_RADIUS) continue;
+            if (m.hp >= 0 && m.maxHp > 0 && m.hp <= m.maxHp * holdPct / 100.0) holdUntil = now + ARM_MS;
+        }
         if (pct > 0) {
             boolean sharing = lastAnyShareAt >= 0 && now - lastAnyShareAt <= SHARING_MS;
             for (Mob m : mobs.values()) {
-                if (m.dead || !(m.owned || sharing)) continue;
+                if (m.dead || m.common || !(m.owned || sharing)) continue;
                 if (m.ticksSeen < 6 || m.distSq > ARM_RADIUS * ARM_RADIUS) continue;
                 if (m.hp < 0 || m.maxHp <= 0 || m.hp > m.maxHp * pct / 100.0) continue;
                 if (now >= armedUntil) {
-                    log.note("§7Diana: a " + NAMES.get(m.creature) + " is at " + fmt(m.hp) + " - hiding the HUD");
+                    log.note("§7Diana: a " + m.creature.title() + " is at " + fmt(m.hp) + " - hiding the HUD");
                 }
                 armedUntil = now + ARM_MS;
                 m.armedAt = now;
@@ -194,7 +241,7 @@ public final class DianaWatcher {
                 it.remove();
                 diedAt.remove(m);
                 sharedAt = -1;
-                log.note("§aDiana: loot share on a " + NAMES.get(m.creature) + " that just died - \"" + s + "\"");
+                log.note("§aDiana: loot share on a " + m.creature.title() + " that just died - \"" + s + "\"");
                 listener.kill(m.creature);
                 return;
             }
@@ -210,6 +257,16 @@ public final class DianaWatcher {
                 log.note("§7Diana: you dug out a §f" + e.getValue() + "§7 - watching for its nametag");
                 // Its nametag may already be here.
                 for (Mob m : mobs.values()) claim(m, now);
+            }
+            if (common) {
+                for (Map.Entry<Creature, String[]> e : COMMON.entrySet()) {
+                    if (!what.equalsIgnoreCase(e.getValue()[0])) continue;
+                    long now = System.currentTimeMillis();
+                    dugAt.put(e.getKey(), now);
+                    claimsLeft.put(e.getKey(), e.getKey() == Creature.SIAMESE_LYNX ? 2 : 1);
+                    log.note("§7Diana: you dug out §f" + e.getValue()[0] + "§7 - watching for the nametag");
+                    for (Mob m : mobs.values()) claim(m, now);
+                }
             }
             return;
         }
@@ -277,7 +334,7 @@ public final class DianaWatcher {
             Component custom = stand.getCustomName();
             if (custom == null) continue;
             String name = custom.getString();
-            Creature c = creatureIn(name);
+            Creature c = anyCreatureIn(name);
             if (c == null) continue;
             seen.add(stand.getId());
             Mob m = mobs.get(stand.getId());
@@ -287,9 +344,10 @@ public final class DianaWatcher {
                 m.creature = c;
                 m.firstSeen = now;
                 m.distSq = stand.distanceToSqr(player);
+                m.common = COMMON.containsKey(c);
                 mobs.put(m.id, m);
                 claim(m, now);
-                record("seen", m, name);
+                if (!m.common) record("seen", m, name);
             }
             m.distSq = stand.distanceToSqr(player);
             m.name = name;
@@ -317,7 +375,7 @@ public final class DianaWatcher {
             else if (m.hp > m.maxHp * VANISH_HP_FRACTION) why = "it was at " + fmt(m.hp) + " of " + fmt(m.maxHp);
             else if (m.distSq > VANISH_RADIUS * VANISH_RADIUS) why = "it was " + Math.round(Math.sqrt(m.distSq)) + " blocks away";
             if (why != null) {
-                log.note("§8Diana: your " + NAMES.get(m.creature) + "'s nametag went - not a kill: " + why);
+                log.note("§8Diana: your " + m.creature.title() + "'s nametag went - not a kill: " + why);
                 continue;
             }
             m.dead = true;
@@ -333,27 +391,48 @@ public final class DianaWatcher {
         if (m.firstSeen < dug - CLAIM_BEFORE_MS || m.firstSeen > dug + CLAIM_AFTER_MS) return;
         if (m.distSq > CLAIM_RADIUS * CLAIM_RADIUS) return;
         m.owned = true;
-        dugAt.remove(m.creature);
-        log.note("§7Diana: claimed your §f" + NAMES.get(m.creature) + "§7 (\"" + m.name + "\")");
+        int left = claimsLeft.getOrDefault(m.creature, 1) - 1;
+        if (left <= 0) {
+            dugAt.remove(m.creature);
+            claimsLeft.remove(m.creature);
+        } else {
+            claimsLeft.put(m.creature, left);
+        }
+        log.note("§7Diana: claimed your §f" + m.creature.title() + "§7 (\"" + m.name + "\")");
     }
 
     private void died(Mob m, String how) {
+        if (m.common) {
+            if (!m.owned) return;
+            if (m.creature == Creature.SIAMESE_LYNX) {
+                // Two of them: the cutscene is for the pair, so it waits for the second.
+                for (Mob o : mobs.values()) {
+                    if (o != m && o.creature == Creature.SIAMESE_LYNX && o.owned && !o.dead) {
+                        log.note("§7Diana: one of your Lynxes died - waiting for the other");
+                        return;
+                    }
+                }
+            }
+            log.note("§aDiana: your " + m.creature.title() + " died - " + how);
+            listener.kill(m.creature);
+            return;
+        }
         long now = System.currentTimeMillis();
         if (!m.owned && sharedAt >= 0 && now - sharedAt <= SHARE_MS
                 && (sharedCreature == null || sharedCreature == m.creature)) {
             m.owned = true;
             sharedAt = -1;
-            log.note("§7Diana: you got loot share on (or charmed) this " + NAMES.get(m.creature));
+            log.note("§7Diana: you got loot share on (or charmed) this " + m.creature.title());
         }
         // It hid the HUD, so the cutscene must follow - a party member's Inquisitor killed next to
         // us gave no loot share line at all (2026-10-01), and the HUD went for nothing.
         if (!m.owned && m.armedAt > 0 && now - m.armedAt <= ARM_MS) {
             m.owned = true;
-            log.note("§7Diana: this " + NAMES.get(m.creature) + " hid the HUD, so it plays");
+            log.note("§7Diana: this " + m.creature.title() + " hid the HUD, so it plays");
         }
         record("died", m, m.name);
         if (!m.owned) {
-            log.note("§8Diana: a " + NAMES.get(m.creature) + " died, not yours (yet) - " + how);
+            log.note("§8Diana: a " + m.creature.title() + " died, not yours (yet) - " + how);
             // Its loot share line may still be on its way.
             unclaimedDeaths.addLast(m);
             diedAt.put(m, now);
@@ -362,7 +441,7 @@ public final class DianaWatcher {
             }
             return;
         }
-        log.note("§aDiana: your " + NAMES.get(m.creature) + " died - " + how);
+        log.note("§aDiana: your " + m.creature.title() + " died - " + how);
         listener.kill(m.creature);
     }
 
@@ -370,6 +449,16 @@ public final class DianaWatcher {
         // King Minos before the other Minos names, which it does not contain anyway.
         for (Map.Entry<Creature, String> e : NAMES.entrySet()) {
             if (name.contains(e.getValue())) return e.getKey();
+        }
+        return null;
+    }
+
+    /** {@link #creatureIn}, and the seven common creatures as well while they are followed. */
+    private Creature anyCreatureIn(String name) {
+        Creature c = creatureIn(name);
+        if (c != null || !common) return c;
+        for (Map.Entry<Creature, String[]> e : COMMON.entrySet()) {
+            for (String alias : e.getValue()) if (name.contains(alias)) return e.getKey();
         }
         return null;
     }

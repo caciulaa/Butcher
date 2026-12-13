@@ -40,6 +40,7 @@ public final class Popups {
         PatternConfig c = config();
         if (c == null) return;
         if (c.automatonPopup && Safety.on("automaton")) Safety.run("automaton", () -> automaton(text));
+        if (c.cloverPopup && Safety.on("popups")) Safety.run("popups", () -> fishing(text, false));
         if (c.eyePopup && Safety.on("eye")) Safety.run("eye", () -> eyeWatcher.onChatLine(text, System.currentTimeMillis()));
         if ((c.gardenFever || c.gardenCropDrops || c.gardenGift) && Safety.on("garden")) Safety.run("garden", () -> garden(message, text));
     }
@@ -51,7 +52,30 @@ public final class Popups {
         ButcherStats st = ButcherStats.get();
         st.onSourceTally("automaton", part.name());
         String nth = "your " + com.butcher.gui.ChopScreen.ordinal(st.sourceDropCount("automaton", part.name()));
-        DropPopup.showAutomaton(part.name(), AutomatonDrops.COLOUR, "1% · Automaton · " + nth, 0.5f, part.art());
+        DropPopup.showAutomaton(part.name(), AutomatonDrops.COLOUR, "1% · Automaton · " + nth, "1% · " + nth, 0.5f, part.art());
+    }
+
+    /** The Lucky Clover Core: the small pop-up. */
+    private static void fishing(String text, boolean test) {
+        com.butcher.detect.FishingPopupDrops.Drop d = com.butcher.detect.FishingPopupDrops.of(text);
+        if (d == null) return;
+        showFishing(d, test);
+    }
+
+    public static void showFishing(com.butcher.detect.FishingPopupDrops.Drop d, boolean test) {
+        PatternConfig c = config();
+        if (!test && c != null && !c.cloverPopup) return;
+        String nth;
+        if (test) {
+            nth = "(test)";
+        } else {
+            ButcherClient.decisions.note("§aFishing: " + d.title + " - the small pop-up");
+            ButcherStats st = ButcherStats.get();
+            st.onSourceTally("fishing_pops", d.title);
+            nth = "your " + com.butcher.gui.ChopScreen.ordinal(st.sourceDropCount("fishing_pops", d.title));
+        }
+        String line = d.creature + " · " + nth;
+        DropPopup.showClover(d.title, d.colour, line, d.intensity, d.art);
     }
 
     private static void garden(Component message, String text) {
@@ -89,7 +113,9 @@ public final class Popups {
         if (client.level == null) {
             CropFeverOverlay.stop();
             DropPopup.stop();
+            testParts.clear();
         }
+        while (!testParts.isEmpty() && now >= testParts.get(0).at()) testPart(testParts.remove(0).part());
         if (c == null) return;
         if (live && c.eyePopup && Location.maybeIn(Location.THE_END)) Safety.run("eye", () ->
                 eyeWatcher.tick(client.player, client.gui.screen() != null, now));
@@ -115,6 +141,7 @@ public final class Popups {
         DropPopup.stop();
         CropFeverOverlay.stop();
         giftPending.clear();
+        testParts.clear();
     }
 
     // ================================================================== the Summoning Eye
@@ -299,11 +326,32 @@ public final class Popups {
         offerAccepted(o, true);
     }
 
-    /** An Automaton part, for a test: {@code name} or a random one. */
+    /** An Automaton part, for a test: {@code name}, or a random one; "SEVERAL" for three close together, as a group of kills gives them. */
     public static void testAutomaton(String name) {
+        testParts.clear();
+        if ("SEVERAL".equalsIgnoreCase(name)) {
+            List<AutomatonDrops.Part> parts = new ArrayList<>(AutomatonDrops.PARTS);
+            java.util.Collections.shuffle(parts);
+            long now = System.currentTimeMillis();
+            // One with the first, while the gears still turn, and one after they have burst.
+            testPart(parts.get(0));
+            testParts.add(new TestPart(now + 500, parts.get(1)));
+            testParts.add(new TestPart(now + 2200, parts.get(2)));
+            return;
+        }
         AutomatonDrops.Part part = null;
         if (name != null) for (AutomatonDrops.Part p : AutomatonDrops.PARTS) if (p.id().equalsIgnoreCase(name)) part = p;
         if (part == null) part = AutomatonDrops.PARTS.get(new java.util.Random().nextInt(AutomatonDrops.PARTS.size()));
-        DropPopup.showAutomaton(part.name(), AutomatonDrops.COLOUR, "1% · Automaton (test)", 0.5f, part.art());
+        testPart(part);
+    }
+
+    private record TestPart(long at, AutomatonDrops.Part part) {
+    }
+
+    /** A test's parts still to come. */
+    private static final List<TestPart> testParts = new ArrayList<>();
+
+    private static void testPart(AutomatonDrops.Part part) {
+        DropPopup.showAutomaton(part.name(), AutomatonDrops.COLOUR, "1% · Automaton (test)", "1% (test)", 0.5f, part.art());
     }
 }

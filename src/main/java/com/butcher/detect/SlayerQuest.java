@@ -92,7 +92,7 @@ public final class SlayerQuest {
     public static Type bossOf(String plain) {
         if (plain.contains("Revenant Horror") || plain.contains("Atoned Horror")) return Type.ZOMBIE;
         if (plain.contains("Tarantula Broodfather")) return Type.SPIDER;
-        if (plain.contains("Sven Packmaster")) return Type.WOLF;
+        if (plain.contains("Sven Packmaster") || plain.contains("Packmaster Soul")) return Type.WOLF;
         if (plain.contains("Voidgloom Seraph")) return Type.ENDERMAN;
         if (plain.contains("Inferno Demonlord")) return Type.BLAZE;
         if (plain.contains("Riftstalker Bloodfiend")) return Type.VAMPIRE;

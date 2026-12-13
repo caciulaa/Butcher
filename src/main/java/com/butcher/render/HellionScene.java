@@ -31,6 +31,9 @@ public final class HellionScene {
     static final int[][] HEAD_R = {{16, 8, 8, 8}, {0, 8, 8, 8}, {8, 0, 8, 8}, {16, 0, 8, 8}, {8, 8, 8, 8}, {24, 8, 8, 8}};
     static final int[][] ROD_R = {{4, 18, 2, 8}, {0, 18, 2, 8}, {2, 16, 2, 2}, {4, 16, 2, 2}, {2, 18, 2, 8}, {6, 18, 2, 8}};
     static final String[] BLAZE6 = {TEX_BLAZE, TEX_BLAZE, TEX_BLAZE, TEX_BLAZE, TEX_BLAZE, TEX_BLAZE};
+    /** Christmas: candy-cane rods - the stripes' offsets run round the rod (+Z, +X, -Z, -X), so they wrap. */
+    static final String[] CANDY6 = ChopScene.all(com.butcher.render.art.ChristmasArt.TEX_CANDY);
+    static final int[][] CANDY_R = {{2, 0, 2, 8}, {6, 0, 2, 8}, {0, 8, 2, 2}, {4, 8, 2, 2}, {0, 0, 2, 8}, {4, 0, 2, 8}};
 
     /** World height of the model's y 0 (the head's centre) - model y runs down, world y up. */
     static final float HEAD_Y = 4f;
@@ -50,6 +53,7 @@ public final class HellionScene {
         float master = tl.master(t);
         c.fill(0, 0, w, h, ChopScene.alpha(tl.dim(t) * ChopScene.dimScale) | 0x0A0606);
         if (master <= 0.01f) return;
+        Snow.screen(c::fill, w, h, Snow.unitFor(h), tl.phys(t), master);
         ChopScene.sceneAlpha = master;
         ChopScene.lightCount = 0;
         ChopScene.gild = null;
@@ -154,8 +158,8 @@ public final class HellionScene {
         return ms / 50f;
     }
 
-    private static final float[][] PART = new float[13][];
-    private static final Integer[] ORDER = new Integer[13];
+    private static final float[][] PART = new float[14][];
+    private static final Integer[] ORDER = new Integer[14];
 
     static void blaze(ChopScene.Canvas c, HellionTimeline tl, long t, Attunement att, float clang) {
         float age = ticks(t) + (tl.seed() % 97);
@@ -215,10 +219,25 @@ public final class HellionScene {
             head[6] = head[7] > 0.05f ? 1f : 0f;
         }
 
-        // Back to front - no depth buffer, so one sort of the thirteen parts.
-        for (int i = 0; i < 13; i++) ORDER[i] = i;
+        // Christmas: the Santa hat, sorted with the parts by its own middle.
+        boolean xmas = com.butcher.Seasonal.christmas();
+        float[][] hatAx = xmas ? hat(tl, t, head) : null;
+        PART[13] = hatAx == null ? new float[]{0f, -999f, 0f, 0f, 0f, 0f, 0f, 0f} : hatAx[3];
+
+        // Back to front - no depth buffer, so one sort of the parts.
+        for (int i = 0; i < 14; i++) ORDER[i] = i;
         java.util.Arrays.sort(ORDER, (a, b) -> Float.compare(
                 ChopScene.depth(PART[a][0], PART[a][1], PART[a][2]), ChopScene.depth(PART[b][0], PART[b][1], PART[b][2])));
+        // A hat still on the head goes on right after it: by its own middle, behind and above the head's, it sorted
+        // first and the head was drawn over the front of its brim (the user's screenshot, 0.4.32).
+        if (hatAx != null && hatSeated(tl, t)) {
+            int at = 0;
+            for (int k = 0; k < 14; k++) if (ORDER[k] != 13) ORDER[at++] = ORDER[k];
+            int head12 = 0;
+            while (ORDER[head12] != 12) head12++;
+            System.arraycopy(ORDER, head12 + 1, ORDER, head12 + 2, 12 - head12);
+            ORDER[head12 + 1] = 13;
+        }
 
         // Fire colour: its own, pushed towards the shield's on each clang; ashen grey as it burns out.
         float tint = 0.45f * clang + (t >= HellionTimeline.HANG && t < HellionTimeline.REVEAL ? 0.25f : 0f);
@@ -251,14 +270,27 @@ public final class HellionScene {
 
         for (int pass = 0; pass < 2; pass++) {
             ChopScene.inkWidth = pass == 0 ? Math.max(1.5f, ChopScene.size / 3f) : 0f;
-            for (int k = 0; k < 13; k++) {
+            for (int k = 0; k < 14; k++) {
                 float[] p = PART[ORDER[k]];
                 if (p[6] < 0.02f || p[7] < 0.02f) continue;
+                if (ORDER[k] == 13) {
+                    // The hat draws its own outline, so it goes in once, on the second pass, where it sorts. Cold with
+                    // the Dye's frozen world; never the fire's colours.
+                    if (pass == 1) {
+                        float ink = ChopScene.inkWidth;
+                        float cold = frozen;
+                        ChristmasHat.draw(c, hatAx[4][0], hatAx[4][1], hatAx[4][2], hatAx[0], hatAx[1], hatAx[2], 1f, p[6],
+                                1f - 0.6f * cold, 1f - 0.5f * cold, 1f - 0.26f * cold);
+                        ChopScene.inkWidth = ink;
+                    }
+                    continue;
+                }
                 boolean isHead = ORDER[k] == 12;
                 float hx = isHead ? 4f : 1f, hy = isHead ? 4f : 4f, hz = isHead ? 4f : 1f;
                 float grow = pass == 0 ? 1.06f : 1f;
+                boolean candy = xmas && !isHead;
                 ChopScene.box(p[0], p[1], p[2], p[3], p[4], p[5], hx * p[7] * grow, hy * p[7] * grow, hz * p[7] * grow,
-                        BLAZE6, isHead ? HEAD_R : ROD_R, rr, gg, bb, glow, p[6], c);
+                        candy ? CANDY6 : BLAZE6, isHead ? HEAD_R : candy ? CANDY_R : ROD_R, rr, gg, bb, glow, p[6], c);
             }
         }
         ChopScene.inkWidth = 0f;
@@ -271,6 +303,48 @@ public final class HellionScene {
                 ChopScene.glow(c, ChopScene.P[0], ChopScene.P[1], 10f * ChopScene.size, 0xFF7A1A, 0.55f * lit * p[6]);
             }
         }
+    }
+
+    /**
+     * Christmas: the blaze's Santa hat - {X, Y, Z axes, sort point (with its alpha at [6] and 1 at [7]), its origin}.
+     * On the head through the build-up, the same on every run; at the reveal a bust drops it, tumbling, and a win's
+     * implosion blows it up and away.
+     */
+    /** Whether the hat is still on the head (or only just off it), so it draws with the head rather than on its own. */
+    static boolean hatSeated(HellionTimeline tl, long t) {
+        float burn = tl.burnOut(t), shatter = tl.shatter(t);
+        return (burn < 0f || burn < 0.08f) && (shatter < 0f || shatter < 0.08f);
+    }
+
+    static float[][] hat(HellionTimeline tl, long t, float[] head) {
+        float burn = tl.burnOut(t), shatter = tl.shatter(t);
+        float x = head[0], y = head[1], z = head[2], yaw = 0f, roll = 0f, a = 1f;
+        if (burn >= 0f) {
+            float s = burn * 1.1f;
+            // Tipped only away from the camera (-X is its side), never far: tipped over, the brim's white underside
+            // faced the camera as a block.
+            x += 4f * s;
+            y -= 34f * s * s;
+            roll = -0.6f * ease(s);
+            yaw = 1.5f * s;
+            a = 1f - ease((burn - 0.45f) / 0.4f);
+        } else if (shatter >= 0f) {
+            float s = shatter * 0.8f;
+            // Out to the side rather than up: the Flame Dye stops time a moment in, and a hat stopped at the top of
+            // the screen was cut off by its edge.
+            x -= 30f * s;
+            y += 16f * s - 6f * s * s;
+            roll = -0.5f * (1f - (float) Math.exp(-5f * s));
+            yaw = -5f * s;
+            a = 1f - ease((shatter - 0.3f) / 0.4f);
+        }
+        float[][] ax = ChristmasHat.axes(yaw, roll);
+        // Turned about its own middle, (0, 9, -3) in head units, not the head's centre.
+        float mx = 0f, my = 9f, mz = -3f;
+        float ox = x + mx - (ax[0][0] * mx + ax[1][0] * my + ax[2][0] * mz);
+        float oy = y + my - (ax[0][1] * mx + ax[1][1] * my + ax[2][1] * mz);
+        float oz = z + mz - (ax[0][2] * mx + ax[1][2] * my + ax[2][2] * mz);
+        return new float[][]{ax[0], ax[1], ax[2], {x + mx, y + my, z + mz, 0f, 0f, 0f, a, 1f}, {ox, oy, oz}};
     }
 
     /** A rod's centre in world space from its vanilla offset (the box runs 0..2, 0..8, 0..2 from it; y down). */
@@ -366,7 +440,14 @@ public final class HellionScene {
             float fall = 10f + r.nextFloat() * 22f;
             ChopScene.project(x0 + (r.nextFloat() - 0.5f) * 6f * q, y0 - fall * q * q, z0);
             int grey = 0x585858 + 0x101010 * r.nextInt(4);
-            square(c, ChopScene.P[0], ChopScene.P[1], u, u, ChopScene.alpha((1f - ease((q - 0.45f) / 0.55f)) * ChopScene.sceneAlpha) | grey);
+            float s = u;
+            if (com.butcher.Seasonal.christmas()) {
+                // Christmas: a lump of coal for the naughty - near black, a dull glint now and then, some bigger.
+                int[] coal = {0x1C1C1E, 0x26262A, 0x303034, 0x5A5A60};
+                grey = coal[i % 9 == 0 ? 3 : i % 3];
+                if (i % 2 == 0) s = 2f * u;
+            }
+            square(c, ChopScene.P[0], ChopScene.P[1], s, u, ChopScene.alpha((1f - ease((q - 0.45f) / 0.55f)) * ChopScene.sceneAlpha) | grey);
         }
     }
 
@@ -894,18 +975,29 @@ public final class HellionScene {
      * eruption) and {@code wide} outwards, about the block's middle.
      */
     static void fire(ChopScene.Canvas c, String tex, int[] rect, float cx, float cz, float baseY, float grow, float wide, int argb) {
-        float p = BLOCK / 8f;
+        fire(c, tex, rect, cx, cz, baseY, grow, wide, argb, BLOCK, 0f, 0f);
+    }
+
+    /**
+     * The same fire on a block {@code block} units across (half of it, as {@link #BLOCK}), its top leaning by (leanX,
+     * leanZ) - every point moved in proportion to its height, so each plane stays a parallelogram. Necron's pillars.
+     */
+    static void fire(ChopScene.Canvas c, String tex, int[] rect, float cx, float cz, float baseY, float grow, float wide, int argb,
+                     float block, float leanX, float leanZ) {
+        float p = block / 8f;
         float[] depth = new float[4];
         for (int i = 0; i < 4; i++) {
             float[] q = FIRE_CORNERS[i];
-            depth[i] = ChopScene.depth(cx + ((q[0] + q[6]) / 2f - 8f) * p * wide, baseY + 6f * p * grow, cz + ((q[2] + q[8]) / 2f - 8f) * p * wide);
+            depth[i] = ChopScene.depth(cx + ((q[0] + q[6]) / 2f - 8f) * p * wide + leanX * 0.3f, baseY + 6f * p * grow,
+                    cz + ((q[2] + q[8]) / 2f - 8f) * p * wide + leanZ * 0.3f);
         }
         java.util.Arrays.sort(FIRE_ORDER, (a, b) -> Float.compare(depth[a], depth[b]));
         for (int i : FIRE_ORDER) {
             float[] q = FIRE_CORNERS[i];
-            float ox = cx + (q[0] - 8f) * p * wide, oy = baseY + q[1] * p * grow, oz = cz + (q[2] - 8f) * p * wide;
-            float ux = (q[3] - q[0]) * p * wide, uy = (q[4] - q[1]) * p * grow, uz = (q[5] - q[2]) * p * wide;
-            float vx = (q[6] - q[0]) * p * wide, vy = (q[7] - q[1]) * p * grow, vz = (q[8] - q[2]) * p * wide;
+            float l0 = q[1] / 22.4f, l1 = q[4] / 22.4f, l2 = q[7] / 22.4f;
+            float ox = cx + (q[0] - 8f) * p * wide + leanX * l0, oy = baseY + q[1] * p * grow, oz = cz + (q[2] - 8f) * p * wide + leanZ * l0;
+            float ux = (q[3] - q[0]) * p * wide + leanX * (l1 - l0), uy = (q[4] - q[1]) * p * grow, uz = (q[5] - q[2]) * p * wide + leanZ * (l1 - l0);
+            float vx = (q[6] - q[0]) * p * wide + leanX * (l2 - l0), vy = (q[7] - q[1]) * p * grow, vz = (q[8] - q[2]) * p * wide + leanZ * (l2 - l0);
             ChopScene.worldQuad(tex, rect, ox, oy, oz, ux, uy, uz, vx, vy, vz, argb, c);
         }
     }
@@ -965,12 +1057,41 @@ public final class HellionScene {
             }
             ChopScene.inkWidth = 0f;
 
+            // Christmas: snow on the top block, melting under the fire through the build-up and gone by the reveal -
+            // on the clock alone, so it is the same on every run. The fire stands on it as it sinks.
+            float snowH = 0f;
+            float snowK = com.butcher.Seasonal.christmas() && burn < 0f && shatter < 0f
+                    ? 1f - ease((t - 600f) / (HellionTimeline.REVEAL - 900f)) : 0f;
+            if (snowK > 0.01f) {
+                snowH = BLOCK * 0.55f * snowK;
+                int[] top16 = {0, 0, 16, 16}, rim = {0, 0, 16, Math.max(1, Math.round(8f * snowH / BLOCK))};
+                for (int pass = 0; pass < 2; pass++) {
+                    ChopScene.inkWidth = pass == 0 ? Math.max(1.5f, ChopScene.size / 3f) : 0f;
+                    float grow = pass == 0 ? 1.04f : 1f;
+                    ChopScene.box(px, top + snowH / 2f, pz, 0f, 0f, 0f, BLOCK * 0.96f * grow, snowH / 2f * grow,
+                            BLOCK * 0.96f * grow, all(com.butcher.render.art.ChristmasArt.TEX_SNOW),
+                            new int[][]{rim, rim, top16, null, rim, rim}, 1f, 1f, 1f, 0.08f, alpha, c);
+                }
+                ChopScene.inkWidth = 0f;
+                // Meltwater running down the pillar's near faces, a pixel at a time.
+                float u = unitFor(h);
+                for (int d = 0; d < 3; d++) {
+                    float ph = ((t + d * 317L + (side > 0 ? 150 : 0)) % 900) / 900f;
+                    float along = (d - 1) * 0.6f * BLOCK;
+                    float fx = px + along * PILLAR_COS, fz = pz + BLOCK * 1.01f;
+                    ChopScene.project(fx, top - ph * ph * BLOCK * 6f, fz);
+                    int a = Math.round(200 * alpha * Math.min(1f, snowK * 3f) * (1f - ph));
+                    if (a > 4) embers.fill(Math.round(ChopScene.P[0] / u) * u, Math.round(ChopScene.P[1] / u) * u, u, u,
+                            a << 24 | 0xBFDCF2);
+                }
+            }
+
             // The fire on top: the game's own fire, on the game's own floor-fire model, animated. A bust snuffs
             // them in turn, left then right, each with a puff of smoke - they used to just shrink away together
             // (the review, H5).
             long snuffAt = HellionTimeline.REVEAL + (side < 0 ? 230 : 350);
             // On the top block wherever it is: a bust sinks the pillars, and the fire floated where they had been.
-            float fireBase = burn >= 0f ? top - BLOCK * 8f * ease(burn) * 0.9f : top;
+            float fireBase = burn >= 0f ? top - BLOCK * 8f * ease(burn) * 0.9f : top + snowH;
             float fireH = (burn >= 0f ? 1f - ease((t - snuffAt) / 110f) : 1f) * (shatter >= 0f ? 1f - ease(shatter / 0.25f) : 1f);
             if (burn >= 0f && t >= snuffAt && t < snuffAt + 900) snuffPuff(embers, px, fireBase, pz, t - snuffAt, side, h, alpha);
             if (fireH > 0.02f) {

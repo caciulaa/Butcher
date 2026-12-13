@@ -65,9 +65,56 @@ public final class ButcherAudio {
         return ButcherClient.config == null || ButcherClient.config.cutsceneAudio;
     }
 
+    /**
+     * How far ahead of its frame a cue has to start to be heard on it. The output line runs ~186 ms behind
+     * ({@link SynthEngine#LATENCY_MS}), so a hit started on the frame of the hit was heard a fifth of a second after it -
+     * in every cutscene, found 2026-11-13 next to SkyMaxx, which starts its hits that much early. A little less than the
+     * whole line, so nothing is ever heard before its picture.
+     */
+    public static final long LEAD_MS = SynthEngine.LATENCY_MS - 16;
+
+    /** The scene time whose cues are due now: {@link #LEAD_MS} of picture ahead, in scene time at {@code speed}. */
+    public static long ahead(long t, float speed) {
+        return t + Math.round(LEAD_MS * speed);
+    }
+
+    /** Inside {@link #later}: every cue started is held back this many ms (a hit scheduled to land on its frame). */
+    private static long delayMs;
+
+    /** Runs {@code r} with every cue it starts delayed by {@code ms}. */
+    public static void later(long ms, Runnable r) {
+        long was = delayMs;
+        delayMs = Math.max(0, ms);
+        try {
+            r.run();
+        } finally {
+            delayMs = was;
+        }
+    }
+
     /** Drops every sound in flight - the cutscene was interrupted. */
     public static void silence() {
+        if (noCuts) return;
         ENGINE.silence();
+    }
+
+    /** Inside {@link #paired}: a cutscene's own cut does not silence anything (it would cut its partner off). */
+    private static boolean noCuts;
+    /** Inside {@link #paired}: every cue a little quieter, as two soundtracks play at once. */
+    private static float trim = 1f;
+
+    /** Runs {@code r} as one of a double: its cues trimmed, its cuts ignored. */
+    public static void paired(float trimBy, Runnable r) {
+        boolean wasNoCuts = noCuts;
+        float wasTrim = trim;
+        noCuts = true;
+        trim = trimBy;
+        try {
+            r.run();
+        } finally {
+            noCuts = wasNoCuts;
+            trim = wasTrim;
+        }
     }
 
     /**
@@ -110,7 +157,7 @@ public final class ButcherAudio {
      * The reveal. More notes for a better drop - and this fires at the reveal, never
      * before it, so it cannot spoil what is coming.
      *
-     * @param petRarity "legendary", "epic", "rare", or null when it was not a pet
+     * @param petRarity "legendary", "epic", "rare", "common", or null when it was not a pet
      */
     public static void onReveal(String petRarity) {
         int notes;
@@ -148,6 +195,7 @@ public final class ButcherAudio {
         float gain = Math.max(0f, Math.min(1.5f, pct / 100f));
         if (gain <= 0.001f) return;
         for (Voice v : Voices.fanfare()) play(gained(v, gain));
+        onWinBells(gain);
     }
 
     /** Wraps a voice so one cue can be louder or quieter than the rest. */
@@ -279,6 +327,16 @@ public final class ButcherAudio {
 
     public static void onThawCoinLand() {
         for (Voice v : Voices.coinLand()) play(v);
+        onWinBells(1f);
+    }
+
+    /**
+     * Christmas: sleigh bells on a win - where the price lands, a pet's fanfare, a pop-up's drop. Never on a bust and
+     * never before the drop is shown. Out of season it does nothing.
+     */
+    public static void onWinBells(float gain) {
+        if (!com.butcher.Seasonal.christmas() || gain <= 0.001f) return;
+        for (Voice v : Voices.sleighBells(System.nanoTime())) play(gained(v, gain));
     }
 
     // ------------------------------------------------------------------ the Labyrinth
@@ -353,6 +411,19 @@ public final class ButcherAudio {
         if (gain > 0.001f) for (Voice v : Voices.chime(Math.max(1, Math.min(6, notes)), root)) play(gained(v, gain));
     }
 
+    /** The clover's leaves opening: soft plucks rising. */
+    public static void onPopupLeaves(long seed, float gain) {
+        if (gain <= 0.001f) return;
+        for (int i = 0; i < 4; i++) for (Voice v : Voices.huntPluck(i, false, seed + i)) play(gained(Voices.after(0.12f * i, v), gain * 0.6f));
+    }
+
+    /** The clover bursting: a shimmer of gold. */
+    public static void onPopupSparkle(long seed, float gain) {
+        if (gain <= 0.001f) return;
+        for (Voice v : Voices.chiShimmer(0.8f, seed)) play(gained(v, gain * 0.8f));
+        for (Voice v : Voices.paintSplash(seed)) play(gained(v, gain * 0.35f));
+    }
+
     /** The hoe's sweep through the stalk: a swish and a snip. */
     public static void onPopupSwish(long seed, float gain) {
         if (gain <= 0.001f) return;
@@ -383,6 +454,7 @@ public final class ButcherAudio {
     public static void onGhostReveal() {
         float gain = ghostGain();
         if (gain > 0.001f) for (Voice v : Voices.chime(3, 220f)) play(gained(v, gain));
+        onWinBells(gain * 0.8f);
     }
 
     /** The fin breaking the surface. */
@@ -413,6 +485,7 @@ public final class ButcherAudio {
         float gain = finGain();
         if (gain <= 0.001f) return;
         for (Voice v : Voices.chime(legendary ? 4 : 3, 293.66f)) play(gained(v, gain));
+        onWinBells(gain * 0.8f);
     }
 
     public static void onLabSnuff(long seed) { for (Voice v : Voices.labSnuff(seed)) play(v); }
@@ -449,6 +522,8 @@ public final class ButcherAudio {
     public static void onChopLand(long seed) { for (Voice v : Voices.chopLand(seed)) play(v); }
 
     public static void onChopWhoosh(int blow, long seed) { for (Voice v : Voices.chopWhoosh(blow, seed)) play(v); }
+
+    public static void onChopHatSwat(float lead, long seed) { for (Voice v : Voices.chopHatSwat(lead, seed)) play(v); }
 
     public static void onChopHit(int blow, long seed) { for (Voice v : Voices.chopHit(blow, seed)) play(v); }
 
@@ -539,6 +614,17 @@ public final class ButcherAudio {
     }
 
     /** The Grave's or the Cocoon's cues, on that boss's own volume. */
+    /** A slayer boss's cues, on that boss's own volume. */
+    public static void playSlayerBoss(Voice[] voices, com.butcher.anim.SlayerTimeline.Boss boss) {
+        com.butcher.config.PatternConfig c = ButcherClient.config;
+        playSlayer(voices, c == null ? 100 : switch (boss) {
+            case REVENANT -> c.revVolume;
+            case TARANTULA -> c.taraVolume;
+            case SVEN -> c.svenVolume;
+            case NECRON -> c.dungeonVolume;
+        });
+    }
+
     public static void playRevTara(Voice[] voices, boolean revenant) {
         playSlayer(voices, ButcherClient.config == null ? 100 : revenant ? ButcherClient.config.revVolume : ButcherClient.config.taraVolume);
     }
@@ -558,9 +644,29 @@ public final class ButcherAudio {
         playSlayer(voices, ButcherClient.config == null ? 100 : ButcherClient.config.nucleusVolume);
     }
 
+    /** Christmas: the Vault's sleigh bells, on its own volume. */
+    public static void onNucleusBells() {
+        if (com.butcher.Seasonal.christmas()) playNucleus(Voices.sleighBells(System.nanoTime()));
+    }
+
     /** Eruption's cues (lava fishing), on its own volume. */
     public static void playEruption(Voice[] voices) {
-        playSlayer(voices, ButcherClient.config == null ? 100 : ButcherClient.config.lavaVolume);
+        playEruption(voices, 1f);
+    }
+
+    /** {@code trim}: a double's two soundtracks each come down a little. */
+    public static void playEruption(Voice[] voices, float trim) {
+        playSlayer(voices, Math.round((ButcherClient.config == null ? 100 : ButcherClient.config.lavaVolume) * trim));
+    }
+
+    /** The Egg's cues (the Ender Dragon) - at full volume until it has a menu card of its own. */
+    public static void playEgg(Voice[] voices) {
+        playSlayer(voices, ButcherClient.config == null ? 100 : ButcherClient.config.dragonVolume);
+    }
+
+    /** Necron's Chest's cues (F7/M7 loot), on its own volume. */
+    public static void playDungeon(Voice[] voices) {
+        playSlayer(voices, ButcherClient.config == null ? 100 : ButcherClient.config.dungeonVolume);
     }
 
     private static void playSlayer(Voice[] voices, int pct) {
@@ -585,6 +691,7 @@ public final class ButcherAudio {
 
     private static void play(Voice voice) {
         if (!enabled() || muted) return;
-        ENGINE.play(voice);
+        Voice v = trim < 0.999f ? gained(voice, trim) : voice;
+        ENGINE.play(delayMs > 0 ? Voices.after(delayMs / 1000f, v) : v);
     }
 }

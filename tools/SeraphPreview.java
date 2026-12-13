@@ -1,7 +1,6 @@
 import com.butcher.anim.SeraphTimeline;
 import com.butcher.anim.SeraphTimeline.Drop;
 import com.butcher.render.SeraphScene;
-import com.butcher.render.art.ChopArt;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -29,23 +28,12 @@ public final class SeraphPreview {
         int fps = Integer.getInteger("fps", 30);
         String van = System.getProperty("vanilla"), skins = System.getProperty("skins");
         Map<String, BufferedImage> tex = new HashMap<>();
-        for (int i = 0; i < SeraphScene.ADOPT.length; i++) {
-            String path = SeraphScene.ADOPT_PATH[i];
-            tex.put(SeraphScene.ADOPT[i], argb(ImageIO.read(new File(van, path.substring(path.lastIndexOf('/') + 1)))));
-        }
-        BufferedImage white = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) white.setRGB(x, y, 0xFFFFFFFF);
-        tex.put(SeraphScene.TEX_WHITE, white);
-        tex.put(ChopArt.TEX_GLOW, ChopArt.glow());
-        tex.put(ChopArt.TEX_SHEET, ChopArt.sheet());
-        // The real dragon, posed by the game's own model (the client jar is on this tool's classpath).
-        tex.put(SeraphScene.TEX_DRAGON, argb(ImageIO.read(new File(van, "dragon.png"))));
-        tex.put(SeraphScene.TEX_DRAGON_EYES, argb(ImageIO.read(new File(van, "dragon_eyes.png"))));
-        SeraphScene.dragon = new com.butcher.render.DragonRig();
-        SeraphScene.RASTER.texture(0, tex.get(SeraphScene.TEX_DRAGON));
-        SeraphScene.RASTER.texture(1, tex.get(SeraphScene.TEX_DRAGON_EYES));
-        // The dragon is rasterised at 2 image pixels a GUI pixel, as the game caps it.
-        SeraphScene.rasterScale = 2f;
+        tex.putAll(com.butcher.render.art.ChristmasArt.textures());
+        // Every model is rasterised (SeraphScene.SCENE): the game's textures as pixels, read here from files copied out of
+        // the user's own client jar - never bundled.
+        SeraphScene.loadTextures(path -> read(van, path.substring(path.lastIndexOf('/') + 1)));
+        // The scene raster at the game's density: 2 image pixels a GUI pixel at 640 x 360, as a GUI scale of 2 gives.
+        SeraphScene.rasterScale = Float.parseFloat(System.getProperty("raster", "2"));
         BufferedImage bg = System.getProperty("bg") == null ? null : ImageIO.read(new File(System.getProperty("bg")));
         int W = ChopPreview.W, H = ChopPreview.H, S = ChopPreview.S;
         for (int i = 2; i < args.length; i++) {
@@ -57,7 +45,10 @@ public final class SeraphPreview {
             if (d.art != null) {
                 BufferedImage img = d.head ? read(skins, d.id + "_skin.png") : read(van, d.art + ".png");
                 if (img != null) art = new Object[]{d.head ? "head" : "flat", img};
-                if (img != null && d.head) tex.put("drop", img);
+                if (img != null && d.head) {
+                    tex.put("drop", img);
+                    SeraphScene.dropSkin(img);
+                }
             }
             File dir = new File(out, d.name() + "_" + seed);
             dir.mkdirs();

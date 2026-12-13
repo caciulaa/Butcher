@@ -414,6 +414,9 @@ public final class ThawArt {
             g.fillRect(wd[0] + rng.nextInt(wd[2]), wd[1], 1, wd[3]);
         }
 
+        // Christmas: a candy-cane haft.
+        if (com.butcher.Seasonal.christmas()) ChristmasArt.candyPatch(img, wd);
+
         int[] le = ThawMeshes.LEATHER;
         for (int y = 0; y < le[3]; y++) {
             // Wrapped, so it bands.
@@ -457,7 +460,7 @@ public final class ThawArt {
      *
      * White, and tinted at draw time - the same strip is the gold burst for a legendary and
      * the pink one for the Dye. Written pixel by pixel on a transparent ground, never
-     * blurred, for the reason CLAUDE.md gives: blurring an RGBA image drags the black of the
+     * blurred: blurring an RGBA image drags the black of the
      * transparent pixels into the soft edge and turns a glow grey.
      */
     public static BufferedImage ray() {

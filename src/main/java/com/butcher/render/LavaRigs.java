@@ -30,7 +30,7 @@ import java.util.List;
  * guardian (Thunder), the squid (Plhlegblast), a player in Ragnarok's skin riding a skeleton horse with its
  * saddle, the player-head skull (the Fiery Scuttler, its legs in the hat layer) and the magma cube (Kuudra and
  * its tentacles) - each built from its own layer, posed by its own {@code setupAnim} where that needs no game
- * world, and walked with {@link ModelPart#visit} for every posed polygon and its UVs, the way DragonRig does
+ * world, and walked with {@link ModelPart#visit} for every posed polygon and its UVs, the way the Seraph's old dragon rig did
  * the Ender Dragon. The same class runs in the game and in the offline preview.
  *
  * Output, per polygon: four corners of {x, y, z, u, v} in blocks (y up, +Z towards the camera at yaw 0, the

@@ -19,9 +19,9 @@ import java.util.Map;
  * Draws a {@link DropArt} in the game, as SkyBlock shows the item:
  * <ul>
  *   <li>a head: its skin on a real 3D head once the skin is in, and the game's own player head item until then;</li>
- *   <li>a Hypixel pack item: its own texture turning a texel thick ({@link ItemSprite}), or its model through the item
- *       renderer if the texture is not a flat one;</li>
- *   <li>a vanilla model: the game's item, glinting where the real one does.</li>
+ *   <li>a flat item, Hypixel's pack's or a vanilla one: its own texture as a slab a texel thick, swaying and turning
+ *       ({@link SolidItems});</li>
+ *   <li>anything else (a block, a layered or tinted item): the game's item, glinting where the real one does.</li>
  * </ul>
  * One per screen (it keeps a mesh renderer and a few stacks). Render thread only.
  */
@@ -51,15 +51,12 @@ public final class DropIcon {
             stackItem(g, art, cx, cy, size, a, yawDeg);
             return;
         }
+        // A flat item - the pack's, or a vanilla one with a single flat layer - is a slab a texel thick that sways and now
+        // and then turns right round (the user, 2026-12-10), never a flat picture. Anything else (a block, a layered or
+        // tinted item) goes through the game's item renderer.
         String tex = art.packTexture();
-        if (tex != null) {
-            String key = PackTextures.get(tex);
-            if (key != null) {
-                // Face-on, always: turned edge-on a flat item read as a sliver (the user, 2026-10-26).
-                ItemSprite.spin(canvas, key, cx, cy, size, 0f, alpha);
-                return;
-            }
-        }
+        if (tex == null && art.model() != null) tex = SolidItems.pathOf(art.model());
+        if (tex != null && SolidItems.draw(canvas::quad, tex, cx, cy, size, alpha, art.glint())) return;
         stackItem(g, art, cx, cy, size, a, yawDeg);
     }
 

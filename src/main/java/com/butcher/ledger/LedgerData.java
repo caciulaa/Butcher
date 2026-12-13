@@ -63,6 +63,8 @@ public final class LedgerData {
     public List<Drop> tallies = new ArrayList<>();
     /** The stats have been read into the Ledger once (the "pre-ledger" stamps). */
     public boolean backfilled;
+    /** Water fishing's stats (SkyMaxx's own file) have been read into the Ledger once, the same way (2026-11-13). */
+    public boolean waterBackfilled;
 
     /**
      * Gson leaves fields of an older file null: puts back the empty ones. And a hand-edited or half-written file is

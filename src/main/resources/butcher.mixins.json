@@ -16,7 +16,8 @@
 		"HudHiddenMixin",
 		"DroppedItemHideMixin",
 		"PickupHideMixin",
-		"HudInvoker"
+		"HudInvoker",
+		"GuiRenderStateBlurMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

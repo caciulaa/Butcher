@@ -87,6 +87,10 @@ public final class Safety {
             case "blaze" -> "Hellion";
             case "seraph" -> "The Seraph's Glyph";
             case "lava" -> "Eruption";
+            case "dragon" -> "The Egg";
+            case "water" -> "Water fishing (the Wiki Tiki and the Titanoboa)";
+            case "sven" -> "The Hunt";
+            case "dungeon" -> "Necron's Chest";
             case "shark" -> "Fin";
             case "ghost" -> "Wisp";
             case "automaton" -> "The Automaton's pop-up";

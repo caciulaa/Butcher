@@ -34,7 +34,8 @@ public final class SeraphDetectTest {
         check("a rune is a bust", SeraphDrops.of("VERY RARE DROP! (◆ Endersnake Rune I) (+221%  Magic Find)") == Drop.BUST);
         check("Null Atom is a bust", SeraphDrops.of("VERY RARE DROP! (Null Atom) (+216%  Magic Find)") == Drop.BUST);
         check("a stack is a bust", SeraphDrops.of("RARE DROP! (60x Twilight Arrow Poison) (+221%  Magic Find)") == Drop.BUST);
-        check("a Judgement Core", SeraphDrops.of("CRAZY RARE DROP! (Judgement Core) (+221%  Magic Find)") == Drop.JUDGEMENT_CORE);
+        // The real line (2026-10-24): the top tier is "INSANE DROP!" - not read before 0.4.11, so the Core played as a bust.
+        check("a Judgement Core", SeraphDrops.of("INSANE DROP! (Judgement Core) (+145%  Magic Find)") == Drop.JUDGEMENT_CORE);
         check("the Upgrader", SeraphDrops.of("CRAZY RARE DROP! (Exceedingly Rare Ender Artifact Upgrader) (+221%  Magic Find)") == Drop.ARTIFACT_UPGRADE);
         check("an Enchant Rune", SeraphDrops.of("VERY RARE DROP! (◆ Enchant Rune I) (+221%  Magic Find)") == Drop.ENCHANT_RUNE);
         check("the Byzantium Dye", SeraphDrops.of("PRAY TO RNGESUS DROP! (Byzantium Dye) (+221%  Magic Find)") == Drop.BYZANTIUM_DYE);

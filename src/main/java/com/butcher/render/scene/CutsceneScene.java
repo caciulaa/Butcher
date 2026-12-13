@@ -67,6 +67,7 @@ public final class CutsceneScene {
         segment = null;
         cleaver = null;
         head = null;
+        hat = null;
     }
 
     private CutsceneScene() {}
@@ -125,7 +126,20 @@ public final class CutsceneScene {
             ScathaBody.Pose p = body[i];
             out.add(new Item(segment, isHead ? headTexture : bodyTexture, 0xFFFFFFFF,
                     p.x(), rest + p.y(), p.z(), p.yaw(), true));
+            // Christmas: a Santa hat on the head, placed and turned with it.
+            if (isHead && com.butcher.Seasonal.christmas()) {
+                out.add(new Item(santaHat(), com.butcher.render.art.ChristmasArt.TEX_SANTA_HAT, 0xFFFFFFFF,
+                        p.x(), rest + p.y(), p.z(), p.yaw(), true));
+            }
         }
+    }
+
+    private static Mesh hat;
+
+    /** The Santa hat ({@link com.butcher.render.model.SantaHatMesh}), cached; it sits on the head's own origin. */
+    public static Mesh santaHat() {
+        if (hat == null) hat = com.butcher.render.model.SantaHatMesh.build();
+        return hat;
     }
 
     // =====================================================================

@@ -30,7 +30,11 @@ public final class ChopArt {
             /** Liquid as pixel art: a drop, and a splat for the board - hard edges, greyscale, to be tinted. */
             TEX_PIXDROP = "chop_pixdrop", TEX_PIXSPLAT = "chop_pixsplat",
             /** The enchantment glint, made from the game's own texture on the player's machine (see glint()). */
-            TEX_GLINT = "chop_glint";
+            TEX_GLINT = "chop_glint",
+            /** A loose enchanted page, pixel art, for Chimera's storm (12 x 15). */
+            TEX_PAGE = "chop_page",
+            /** The Sphinx's own drops for Looting VII's pile: the game's gold ingot and flint, adopted, never bundled. */
+            TEX_LOOT_GOLD = "chop_loot_gold", TEX_LOOT_CLAW = "chop_loot_claw";
 
     /** The enchanting table's glyph particles - the game's own sga_a..sga_z, adopted by name. */
     public static String glyphTex(int letter) {
@@ -45,6 +49,14 @@ public final class ChopArt {
             SPIKE = {112, 0, 16, 16};
     /** The Manti-core's heart: cells of different creatures mashed together, glowing seams between. */
     public static final int[] CELLS = {32, 32, 16, 16};
+    /**
+     * What the creatures bring to the block (ChopActs, 0.4.1), one 16px tile each: the Gaia Construct's stone, the
+     * Sphinx's sand, the Nymph's water, King Minos's gold, the Champion's steel, the Bull's horn, a feather and a
+     * leaf in white for tinting, and the Lynx's stripes.
+     */
+    public static final int[] STONE = {0, 64, 16, 16}, SAND = {16, 64, 16, 16}, WATER = {32, 64, 16, 16}, GOLD = {48, 64, 16, 16},
+            STEEL = {64, 64, 16, 16}, HORN = {80, 64, 16, 16}, FEATHER = {96, 64, 16, 16}, STRIPES = {112, 64, 16, 16},
+            LEAF = {0, 80, 16, 16};
     /** A bat's wing, root at the top left; and the same mirrored, root at the top right. */
     public static final int[] WING_R = {0, 0, 64, 64}, WING_L = {64, 0, 64, 64};
     /** Diana's moon as a head: six 16px faces, and a hat layer drawn over them. */
@@ -81,7 +93,43 @@ public final class ChopArt {
         bulb(img, BULB, new Random(0x5719));
         spike(img, SPIKE);
         cells(img, CELLS, new Random(0xCE11));
+        actTiles(img);
         return img;
+    }
+
+    /** The creatures' tiles. Pixel art: a few flat colours each, a darker rim, no gradients finer than a texel. */
+    private static void actTiles(BufferedImage img) {
+        Random rng = new Random(0xAC75);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            boolean rim = x == 0 || y == 0 || x == 15 || y == 15;
+            // Stone: cobbles, four to the tile, mortar between.
+            int cx = (x + (y / 8) * 4) % 8, cyy = y % 8;
+            boolean mortar = cx == 0 || cyy == 0;
+            put(img, STONE, x, y, jitter(mortar ? 0x4E5458 : ((x / 8 + y / 8) % 2 == 0 ? 0x8C9498 : 0x7A8286), rng, 7));
+            // Sand: pale, speckled, darker grains.
+            put(img, SAND, x, y, jitter((x * 7 + y * 13) % 11 == 0 ? 0xB89A58 : 0xE2CB86, rng, 6));
+            // Water: three blues in rows that step sideways - waves.
+            int wave = (y + ((x / 4) % 2)) % 4;
+            put(img, WATER, x, y, wave == 0 ? 0x9FE0F4 : wave == 1 ? 0x4AA8DC : 0x2F7FC4);
+            // Gold: the game's gold block, near enough - bright, a highlight corner, a dark rim.
+            int gold = rim ? 0xB07A18 : (x + y < 9 ? 0xFFE98A : (x + y > 22 ? 0xE0A626 : 0xF6CF4A));
+            put(img, GOLD, x, y, jitter(gold, rng, 4));
+            // Steel: light, a bright streak down it, a dark edge.
+            int steel = rim ? 0x596470 : (x == 5 || x == 6 ? 0xF4F8FC : (x > 10 ? 0x9AA6B2 : 0xC8D2DC));
+            put(img, STEEL, x, y, jitter(steel, rng, 3));
+            // Horn: ivory at the tip (the top), darker rings towards the root.
+            int horn = y < 4 ? 0xF4EAD0 : (y % 4 == 3 ? 0x8C7650 : (y < 10 ? 0xD8C8A0 : 0xB8A47A));
+            put(img, HORN, x, y, jitter(horn, rng, 4));
+            // A feather, white for tinting: a quill down the middle, barbs stepping out from it.
+            boolean quill = x == 7 || x == 8;
+            boolean barb = (x + y) % 3 == 0 || (15 - x + y) % 3 == 0;
+            put(img, FEATHER, x, y, quill ? 0xFFFFFF : barb ? 0xC8C8C8 : 0xE8E8E8);
+            // The Lynx's coat: amber, dark stripes that waver.
+            boolean stripe = (y + (x / 3) % 2) % 5 < 2 && (x % 7) != 3;
+            put(img, STRIPES, x, y, jitter(stripe ? 0x7A4A16 : 0xF2B64A, rng, 5));
+            // A laurel leaf, white for tinting: a midrib, lighter towards the edges.
+            put(img, LEAF, x, y, x == 7 || x == 8 ? 0xB4B4B4 : ((x + y) % 4 == 0 ? 0xD8D8D8 : 0xFFFFFF));
+        }
     }
 
     /** The block's top: oak end grain - rings round a dark heart - scored with old cuts. */
@@ -579,6 +627,31 @@ public final class ChopArt {
                 "..####..",
         };
         return pixels(rows, java.util.Map.of('#', 0x6A6A6A, 'o', 0xD8D8D8, 'x', 0xA8A8A8, 'w', 0xFFFFFF));
+    }
+
+    /**
+     * A loose page out of an enchanted book, 12 x 15: paper with a tan edge, lines of writing, and a rune in the
+     * middle. Painted near white so a pink tint shows as the glint catching it.
+     */
+    public static BufferedImage page() {
+        String[] rows = {
+                "############",
+                "#wwwwwwwwww#",
+                "#w-.--.-.-w#",
+                "#wwwwwwwwww#",
+                "#w.--.--.-w#",
+                "#wwwwwwwwww#",
+                "#ww-.--.www#",
+                "#wwwwpwwwww#",
+                "#wwwpwpwwww#",
+                "#wwpwwwpwww#",
+                "#wwwpwpwwww#",
+                "#wwwwpwwwww#",
+                "#w-.--.-.-w#",
+                "#wwwwwwwwww#",
+                "############",
+        };
+        return pixels(rows, java.util.Map.of('#', 0xB8975E, 'w', 0xF6EEDC, '-', 0x7C6648, '.', 0xC9B58E, 'p', 0xB45CD8));
     }
 
     /** A splat of liquid in pixels, 16 x 16, for the board: a blob and a few flecks, two tones and a shine. */

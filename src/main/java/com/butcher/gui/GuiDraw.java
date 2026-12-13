@@ -148,6 +148,7 @@ public final class GuiDraw implements Draw {
             case "emerald" -> Items.EMERALD;
             case "enchanted_book" -> Items.ENCHANTED_BOOK;
             case "ender_eye" -> Items.ENDER_EYE;
+            case "dragon_egg" -> Items.DRAGON_EGG;
             case "experience_bottle" -> Items.EXPERIENCE_BOTTLE;
             case "feather" -> Items.FEATHER;
             case "fire_charge" -> Items.FIRE_CHARGE;
@@ -167,6 +168,7 @@ public final class GuiDraw implements Draw {
             case "iron_block" -> Items.IRON_BLOCK;
             case "item_frame" -> Items.ITEM_FRAME;
             case "jack_o_lantern" -> Items.JACK_O_LANTERN;
+            case "jungle_log" -> Items.JUNGLE_LOG;
             case "kelp" -> Items.KELP;
             case "lantern" -> Items.LANTERN;
             case "lapis_lazuli" -> Items.LAPIS_LAZULI;
@@ -257,6 +259,22 @@ public final class GuiDraw implements Draw {
             case "chorus_fruit" -> Items.CHORUS_FRUIT;
             case "popped_chorus_fruit" -> Items.POPPED_CHORUS_FRUIT;
             case "end_stone" -> Items.END_STONE;
+            case "pumpkin" -> Items.PUMPKIN;
+            case "bamboo" -> Items.BAMBOO;
+            case "cocoa_beans" -> Items.COCOA_BEANS;
+            case "sea_pickle" -> Items.SEA_PICKLE;
+            case "dead_bush" -> Items.DEAD_BUSH;
+            case "mangrove_roots" -> Items.MANGROVE_ROOTS;
+            case "rabbit_hide" -> Items.RABBIT_HIDE;
+            case "lily_of_the_valley" -> Items.LILY_OF_THE_VALLEY;
+            case "knowledge_book" -> Items.KNOWLEDGE_BOOK;
+            case "crossbow" -> Items.CROSSBOW;
+            case "seagrass" -> Items.SEAGRASS;
+            case "sponge" -> Items.SPONGE;
+            case "goat_horn" -> Items.GOAT_HORN;
+            case "flint" -> Items.FLINT;
+            case "elytra" -> Items.ELYTRA;
+            case "shulker_shell" -> Items.SHULKER_SHELL;
             default -> Items.PAPER;
         });
     }

@@ -6,10 +6,11 @@ package com.butcher.ledger;
  * A tiered stamp has up to four {@code tiers} (Select, Choice, Prime, A5 Wagyu) and its grade is how many of them
  * {@link Ledger#value} has reached. A single stamp has one grade: its one number, or - with no number - simply having
  * happened (value 1). A hidden one shows as "???" until it is earned, with its {@code hint} (may be empty) in
- * pencil in place of the rule.
+ * pencil in place of the rule. A {@code retired} one can no longer be earned anew (what it counted stopped dropping): it
+ * stays in the book only for whoever earned it.
  */
 public record Stamp(String id, Chapter chapter, String name, String desc, boolean tiered, long[] tiers, boolean hidden,
-                    String hint) {
+                    String hint, boolean retired) {
 
     /** How many grades it has: a single stamp has one. */
     public int grades() {

@@ -33,7 +33,17 @@ public final class WorldFreeze {
         if (!wanted) return;
         wanted = false;
         try {
-            Screenshot.takeScreenshot(Minecraft.getInstance().gameRenderer.mainRenderTarget(), 4, img -> {
+            // The downscale has to divide the window's size, or the game throws ("Image size is not divisible by
+            // downscale factor" - eight times in the user's log, 2026-10-28): a quarter if it can, else less.
+            com.mojang.blaze3d.pipeline.RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+            int down = 1;
+            for (int f : new int[]{4, 3, 2}) {
+                if (target.width % f == 0 && target.height % f == 0) {
+                    down = f;
+                    break;
+                }
+            }
+            Screenshot.takeScreenshot(target, down, img -> {
                 try {
                     int w = img.getWidth(), h = img.getHeight();
                     int[] abgr = img.getPixelsABGR();

@@ -39,7 +39,9 @@ final class LedgerView {
     private static final int LEFT = COVER, SPINE_X = COVER + PAGE_W, RIGHT = SPINE_X + SPINE, BOOK_R = RIGHT + PAGE_W + COVER;
     /** The divider tabs, down both outer edges (the user, 2026-10-26): the first nine chapters on the left, the new ones
      *  on the right. Each tucks a pixel under its page and stands {@code TAB_W} out of it. */
-    private static final int TAB_L = LEFT + 1, TAB_R = BOOK_R - 6, TAB_W = 15, TAB_H = 24, TAB_GAP = 2, TAB_TOP = 10;
+    private static final int TAB_L = LEFT + 1, TAB_R = BOOK_R - 6, TAB_W = 15, TAB_GAP = 2, TAB_TOP = 10;
+    /** As tall as fits the longer edge: 24 for nine tabs, less once a side holds more (2026-12-13: ten on the right). */
+    private static final int TAB_H = tabHeight();
     private static final int COLS = 4, ROWS = 3, PER_PAGE = COLS * ROWS;
     /** A folded page corner, and how far round it a click or a drag picks the page up. */
     private static final int CORNER = 7, CORNER_HOVER = 12, CORNER_HIT = 26;
@@ -247,7 +249,7 @@ final class LedgerView {
 
     private static int pages(Chapter c) {
         if (c == Chapter.SERAPH && Maintenance.SERAPH) return 1;
-        return Math.max(1, (Ledger.chapter(c).size() + PER_PAGE - 1) / PER_PAGE);
+        return Math.max(1, (Ledger.page(c, ButcherStats.get().ledger()).size() + PER_PAGE - 1) / PER_PAGE);
     }
 
     /** The next page of stamps, or the next chapter's first; null at the back of the book. */
@@ -440,7 +442,7 @@ final class LedgerView {
         centered(d, "THE BUTCHER'S", cx, 76, GOLD, 1f, true);
         centered(d, "LEDGER", cx, 88, GOLD, 2.2f, true);
         d.fill(cx - 40, 112, cx + 40, 113, GOLD_DIM);
-        int earned = Ledger.earnedGrades(data), all = Ledger.totalGrades();
+        int earned = Ledger.earnedGrades(data), all = Ledger.totalGrades(data);
         centered(d, earned + " / " + all + " stamps", cx, 120, 0xFFD9C7A0, 1f, false);
         int fresh = unseen(data, null);
         if (fresh > 0) centered(d, fresh + (fresh == 1 ? " new stamp" : " new stamps"), cx, 132, GOLD, 1f, false);
@@ -454,6 +456,11 @@ final class LedgerView {
     }
 
     // ------------------------------------------------------------------ the divider tabs
+
+    private static int tabHeight() {
+        int n = Math.max(1, Math.max(side(true).size(), side(false).size()));
+        return Math.min(24, (H - 2 * TAB_TOP + TAB_GAP) / n - TAB_GAP);
+    }
 
     /** The chapters whose tabs are down one edge, top to bottom. */
     private static List<Chapter> side(boolean left) {
@@ -507,7 +514,7 @@ final class LedgerView {
 
     private void rightPage(Draw d, LedgerData data, float mx, float my, boolean live) {
         int x = RIGHT;
-        List<Stamp> stamps = Ledger.chapter(chapter);
+        List<Stamp> stamps = Ledger.page(chapter, ButcherStats.get().ledger());
         String head = chapter.title.toUpperCase(Locale.ROOT);
         int hw = d.width(head, true);
         int cx = x + PAGE_W / 2;
@@ -588,7 +595,7 @@ final class LedgerView {
     }
 
     private Stamp stampAt(float mx, float my) {
-        List<Stamp> stamps = Ledger.chapter(chapter);
+        List<Stamp> stamps = Ledger.page(chapter, ButcherStats.get().ledger());
         for (int i = 0; i < PER_PAGE; i++) {
             int idx = page * PER_PAGE + i;
             if (idx >= stamps.size()) break;
@@ -643,7 +650,7 @@ final class LedgerView {
         d.fill(x, COVER + 45, right, COVER + 46, mix(chapter.ink, PAPER, 0.4f));
 
         int y = COVER + 53;
-        List<Stamp> stamps = Ledger.chapter(chapter);
+        List<Stamp> stamps = Ledger.page(chapter, ButcherStats.get().ledger());
         if (chapter == Chapter.SERAPH && Maintenance.SERAPH) {
             y = wrap(d, "Being sharpened. Its stamps come back with it.", x, y, right - x, PENCIL);
             note(d, x, right);
@@ -683,6 +690,11 @@ final class LedgerView {
             case AUTOMATON -> "beep boop. scrap.";
             case EYE -> "they're watching.";
             case NUCLEUS -> "5 crystals. 1 pickaxe.";
+            case TIKI -> "don't feed the totem";
+            case TITANOBOA -> "aim for the head.";
+            case DRAGON -> "8 eyes. 0 luck.";
+            case SVEN -> "howl at the moon.";
+            case NECRON -> "bring a healer.";
             default -> "back soon";
         };
         d.push();
@@ -715,7 +727,8 @@ final class LedgerView {
     }
 
     /** One doodle per chapter, in Chapter (enum) order: dice, a worm, a snowflake, the moon, a flame, a volcano, a fin, a
-     *  ghost, an eye; then a gravestone, a spider, a sprout, a gear, the Summoning Eye and a crystal. */
+     *  ghost, an eye; then a gravestone, a spider, a sprout, a gear, the Summoning Eye and a crystal; then a totem, a
+     *  snake and an egg; then a wolf's paw print and a first-aid kit. */
     private static final String[][] DOODLES = {
             {"#########", "#.......#", "#.#...#.#", "#.......#", "#...#...#", "#.......#", "#.#...#.#", "#.......#", "#########"},
             {"...........##", "..##......#.#", ".#..#....#...", "#....#..#....", "......##....."},
@@ -732,6 +745,11 @@ final class LedgerView {
             {"...#.#...", "..#####..", "##.....##", ".#..#..#.", "##.....##", "..#####..", "...#.#..."},
             {"..#####..", ".#.....#.", "#...#...#", "#..###..#", "#...#...#", ".#.....#.", "..#####.."},
             {"....#....", "...###...", "..#.#.#..", ".#..#..#.", "#...#...#", ".#..#..#.", "..#.#.#..", "...###...", "....#...."},
+            {"#########", "#.##.##.#", "#.......#", "#..###..#", "#.#.#.#.#", "#..###..#", "#########", "..#...#.."},
+            {"...........###", "..##......#.#.", ".#..#....#....", "#....#..#.....", "......##......"},
+            {"...###...", "..#...#..", ".#.....#.", ".#..#..#.", "#...#...#", "#..#.#..#", "#.......#", ".#.....#.", "..#####.."},
+            {".##...##.", ".##...##.", ".........", "##.....##", "##.###.##", "..#####..", ".#######.", ".#######.", "..##.##.."},
+            {"..#####..", ".#.#.#.#.", "#########", "#.......#", "#...#...#", "#..###..#", "#...#...#", "#########"},
     };
 
     /** The counted stamp nearest its next grade, with its bar: something to go for. */
@@ -795,6 +813,11 @@ final class LedgerView {
             case REVENANT -> source(out, f, "revenant", "Bosses");
             case TARANTULA -> source(out, f, "tarantula", "Bosses");
             case NUCLEUS -> source(out, f, "nucleus", "Runs");
+            case TIKI -> source(out, f, "tiki", "Kills");
+            case TITANOBOA -> source(out, f, "boa", "Kills");
+            case DRAGON -> source(out, f, "dragon", "Dragons");
+            case SVEN -> source(out, f, "sven", "Bosses");
+            case NECRON -> out.add(row("Drops", f.drops("dungeon")));
             case GARDEN -> out.add(row("Drops", f.drops("garden")));
             case AUTOMATON -> out.add(row("Parts", f.drops("automaton")));
             case EYE -> out.add(row("Eyes", f.drops("eye")));
@@ -1005,7 +1028,7 @@ final class LedgerView {
     private static void markSeen() {
         LedgerData data = ButcherStats.get().ledger();
         List<String> ids = new ArrayList<>();
-        for (Stamp s : Ledger.chapter(chapter)) if (Ledger.grade(s, data) > 0) ids.add(s.id());
+        for (Stamp s : Ledger.page(chapter, data)) if (Ledger.grade(s, data) > 0) ids.add(s.id());
         if (!ids.isEmpty()) ButcherStats.get().seen(ids);
     }
 
@@ -1013,7 +1036,7 @@ final class LedgerView {
     private static int unseen(LedgerData data, Chapter c) {
         int n = 0;
         for (Stamp s : Ledger.STAMPS) {
-            if (c != null && s.chapter() != c) continue;
+            if (c != null && s.chapter() != c || !s.chapter().shown()) continue;
             if (Ledger.grade(s, data) > 0 && !data.seen.contains(s.id())) n++;
         }
         return n;

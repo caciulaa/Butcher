@@ -78,6 +78,26 @@ final class ChopFill {
                     for (int q = -1; q <= 1; q++) square(c, x + dx * q, y + dy * q, u, u, argb);
                 }
             }
+            if (com.butcher.Seasonal.christmas()) snowPuff(k, sec, ox, oy, reach, h, u, tl, c);
+        }
+    }
+
+    /** Christmas: each blow knocks a puff of snow off the board, slower than the splinters, drifting down. */
+    private static void snowPuff(int k, float sec, float ox, float oy, float reach, int h, float u, ChopTimeline tl,
+                                 ChopScene.Canvas c) {
+        Random r = new Random(tl.seed() * 37 + 211 + k);
+        int n = k == 3 ? 22 : 12;
+        for (int i = 0; i < n; i++) {
+            float a = (float) Math.toRadians(-178 + r.nextFloat() * 176);
+            float speed = reach * (0.06f + r.nextFloat() * 0.12f);
+            float drag = (1f - (float) Math.exp(-2.5f * sec)) / 2.5f;
+            float x = ox + (float) Math.cos(a) * speed * drag + (float) Math.sin(sec * 3f + i) * u;
+            float y = oy + (float) Math.sin(a) * speed * drag + 0.12f * h * sec * sec;
+            float life = 0.8f + 0.4f * r.nextFloat();
+            if (sec > life) continue;
+            float fade = 1f - ease01((sec - life * 0.5f) / (life * 0.5f));
+            float s = r.nextFloat() < 0.3f ? 2 * u : u;
+            square(c, x, y, s, u, alpha(0.85f * fade * ChopScene.sceneAlpha) | (i % 3 == 0 ? 0xDCE6F5 : 0xFFFFFF));
         }
     }
 
@@ -197,6 +217,11 @@ final class ChopFill {
             float x = ox + (float) Math.cos(a) * speed * sec;
             float y = oy + (float) Math.sin(a) * speed * sec * 0.6f + 0.25f * h * sec * sec;
             int grey = 0x6A6A6A + (r.nextInt(3) * 0x101010);
+            // Christmas: coal dust, darker and heavier.
+            if (com.butcher.Seasonal.christmas()) {
+                square(c, x, y, 2 * u, u, alpha(0.8f * (1f - k) * ChopScene.sceneAlpha) | (i % 4 == 0 ? 0x3A3A3E : 0x1E1E20));
+                continue;
+            }
             square(c, x, y, u, u, alpha(0.55f * (1f - k) * ChopScene.sceneAlpha) | grey);
         }
     }

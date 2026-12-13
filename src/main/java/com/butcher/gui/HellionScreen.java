@@ -157,7 +157,10 @@ public class HellionScreen extends Screen implements ChopScene.Canvas, Cutscene 
             count();
             shortBust();
         }
-        sounds(t);
+        // Heard on its frame: the cues run a lead ahead of the picture (ButcherAudio.LEAD_MS) - and while the kill's drop
+        // is still unknown, never as far as the reveal, where the outcome is heard.
+        long heard = ButcherAudio.ahead(t, clock.speed());
+        sounds(pending ? Math.min(heard, com.butcher.anim.HellionTimeline.REVEAL - 1) : heard);
         // The game's own blaze texture, adopted every frame (free once there; /butcher reload forgets it).
         TextureBank.adopt(HellionScene.TEX_BLAZE, Identifier.withDefaultNamespace("textures/entity/blaze/blaze.png"), 64, 32);
         // The fire pillars: the game's own terracotta and its animated fire and soul fire (all 32 frames).
@@ -326,6 +329,9 @@ public class HellionScreen extends Screen implements ChopScene.Canvas, Cutscene 
             return;
         }
         if (drop.art == null) return;
+        // A slab a texel thick that sways and turns (SolidItems), never a flat picture; books glint.
+        if (com.butcher.render.SolidItems.draw(g, "minecraft:textures/item/" + drop.art + ".png", cx, cy, size, a / 255f,
+                drop.art.contains("enchanted_book"))) return;
         Identifier tex = Identifier.withDefaultNamespace("textures/item/" + drop.art + ".png");
         float s = size / 16f, ink = Math.max(1.5f, size / 16f);
         int x = Math.round(cx - size / 2f), y = Math.round(cy - size / 2f);

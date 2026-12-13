@@ -22,7 +22,9 @@ public final class SharkDetectTest {
         check("an epic Megalodon by colour", SharkDrops.of("PET DROP! Megalodon", SharkDrops.EPIC_COLOUR) == SharkDrops.Drop.MEGALODON_EPIC);
         check("a legendary Megalodon by colour", SharkDrops.of("PET DROP! Megalodon", SharkDrops.LEGENDARY_COLOUR) == SharkDrops.Drop.MEGALODON_LEGENDARY);
         check("a mod's rewrite with the word", SharkDrops.of("§6§lPET DROP! §6§lLEGENDARY §6Megalodon", -1) == SharkDrops.Drop.MEGALODON_LEGENDARY);
-        check("no colour, no word: epic", SharkDrops.of("PET DROP! Megalodon", -1) == SharkDrops.Drop.MEGALODON_EPIC);
+        check("no colour, no word: common (0.28)", SharkDrops.of("PET DROP! Megalodon", -1) == SharkDrops.Drop.MEGALODON_COMMON);
+        check("a common Megalodon by colour", SharkDrops.of("PET DROP! Megalodon", SharkDrops.COMMON_COLOUR) == SharkDrops.Drop.MEGALODON_COMMON);
+        check("a mod's rewrite: epic", SharkDrops.of("PET DROP! EPIC Megalodon", -1) == SharkDrops.Drop.MEGALODON_EPIC);
         check("not a drop", SharkDrops.of("You sold your [Lvl 1] Megalodon to George for 500,000 Coins!", -1) == null);
         // The catch line, and what is not one.
         check("Hypixel's catch line", SharkWatcher.isCatch("Hide no longer, a Great White Shark has tracked your scent and thirsts for your blood!"));

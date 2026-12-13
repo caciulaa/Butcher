@@ -160,6 +160,11 @@ public class PatternConfig {
     public int gameplayCorner = 1;
     /** How big the gameplay window is, as a percentage of its default (a quarter of the screen's width). */
     public int gameplaySize = 100;
+    /**
+     * The gameplay window turned round: the game stays the whole screen, undimmed, and the cutscene plays shrunk into
+     * that corner instead (render/MiniCutscene).
+     */
+    public boolean gameplaySwap = false;
     /** How dark a cutscene makes the game behind it, as a percentage of each animation's own dim; 0 none. */
     public int backgroundDim = 100;
     /** How Butcher's own chat lines are tagged: 0 the "[Butcher]" text, 1 the mod's badge as a glyph. */
@@ -188,6 +193,13 @@ public class PatternConfig {
     /** Which creatures' kills play it (the Champion's only when it drops a Relic), and the Dye from anything. */
     public boolean dianaSphinx = true, dianaInquisitor = true, dianaManticore = true, dianaKingMinos = true,
             dianaChampion = true, dianaDye = true;
+    /** The seven common creatures' own drops (Hilt, Plushie, Souvenir, Urn, Remedies, Shelmet, Daedalus Stick). */
+    public boolean dianaCommon = true;
+    /**
+     * With {@link #dianaCommon}: their kills play too ("Busts and drops" in the menu) - a bust, or the drop when it
+     * comes - instead of only the drop ("Only drops", the default). The user, 2026-12-04.
+     */
+    public boolean dianaCommonBusts = false;
 
     /** Every drop's own ending; off gives every drop the plain one, the drop rising out of the split. */
     public boolean dianaFullEndings = true;
@@ -220,7 +232,7 @@ public class PatternConfig {
     public boolean dianaSizeRaised = false;
 
     /** Busts, per source: 0 the whole cutscene, 1 short (straight to the bust's own ending), 2 none (wins only). */
-    public int dianaBusts = 0, blazeBusts = 0, seraphBusts = 0, lavaBusts = 0;
+    public int dianaBusts = 0, blazeBusts = 0, seraphBusts = 0, lavaBusts = 0, dragonBusts = 0;
     /** Only play drops worth at least this ({@link #MIN_WORTH} index; 0 any): one under it plays as a bust. */
     public int minWorth = 0;
     public static final long[] MIN_WORTH = {0, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000};
@@ -280,7 +292,7 @@ public class PatternConfig {
     /** Their screen shake, % of the moderate default (0 off). */
     public int revShake = 100, taraShake = 100;
     /** The other animations' screen shake, % of what they were built with (0 off). The Scatha's is shakeStrength. */
-    public int vanguardShake = 100, dianaShake = 100, blazeShake = 100, seraphShake = 100, lavaShake = 100;
+    public int vanguardShake = 100, dianaShake = 100, blazeShake = 100, seraphShake = 100, lavaShake = 100, dragonShake = 100;
 
     /** "The Vault": every Crystal Nucleus loot bundle (detect/NucleusWatcher). */
     public boolean nucleusAnimation = true;
@@ -307,6 +319,31 @@ public class PatternConfig {
     public int lavaVolume = 100;
     /** How fast Eruption plays, in percent (50-200): the whole of it, picture and cues together. */
     public int lavaSpeed = 100;
+
+    /** "The Egg": the Ender Dragon's cutscene. It plays on real dragons once they are detected; "Try it" always does. */
+    public boolean dragonAnimation = true;
+    public boolean dragonPrice = true;
+    /** The Egg's sounds, 0-150%. */
+    public int dragonVolume = 100;
+    /** How fast the Egg plays, in percent (50-200). */
+    public int dragonSpeed = 100;
+
+    /** "Necron's Chest": a cutscene when a Floor 7 or Master Mode 7 reward chest gives Necron's Handle, a Wither scroll or the Dark Claymore. */
+    public boolean dungeonAnimation = true;
+    public boolean dungeonBanner = true, dungeonPrice = true;
+    public int dungeonVolume = 100, dungeonSpeed = 100, dungeonShake = 100;
+
+    /**
+     * "The Hunt": the Sven Packmaster's slayer cutscene (tier V, the Packmaster Soul; tier IV for its wins), with the
+     * Overflux Capacitor's and the Celeste Dye's endings.
+     */
+    public boolean svenAnimation = true;
+    public int svenHidePct = 5;
+    public boolean svenBanner = true, svenPrice = true, svenEndings = true;
+    public int svenVolume = 100, svenSpeed = 100, svenBusts = 0, svenShake = 100;
+
+    /** The fishing pop-up: the Carrot King's Lucky Clover Core. (The Titanoboa Shed's went in 0.4.40.) */
+    public boolean cloverPopup = true;
 
     /** "Fin": the short pop-up when a Great White Shark drops a Megalodon pet or its tooth. */
     public boolean fishingAnnounce = true;
@@ -475,6 +512,8 @@ public class PatternConfig {
         seraphSpeed = clamp(seraphSpeed, 50, 200);
         lavaVolume = clamp(lavaVolume, 0, 150);
         lavaSpeed = clamp(lavaSpeed, 50, 200);
+        dragonVolume = clamp(dragonVolume, 0, 150);
+        dragonSpeed = clamp(dragonSpeed, 50, 200);
         fishingVolume = clamp(fishingVolume, 0, 150);
         fishingSpeed = clamp(fishingSpeed, 50, 200);
         ghostVolume = clamp(ghostVolume, 0, 150);
@@ -493,6 +532,7 @@ public class PatternConfig {
         blazeBusts = clamp(blazeBusts, 0, 2);
         seraphBusts = clamp(seraphBusts, 0, 2);
         lavaBusts = clamp(lavaBusts, 0, 2);
+        dragonBusts = clamp(dragonBusts, 0, 2);
         revBusts = clamp(revBusts, 0, 2);
         taraBusts = clamp(taraBusts, 0, 2);
         revHidePct = clamp(revHidePct, 0, 30);
@@ -508,6 +548,15 @@ public class PatternConfig {
         blazeShake = clamp(blazeShake, 0, 200);
         seraphShake = clamp(seraphShake, 0, 200);
         lavaShake = clamp(lavaShake, 0, 200);
+        dragonShake = clamp(dragonShake, 0, 200);
+        dungeonVolume = clamp(dungeonVolume, 0, 150);
+        dungeonSpeed = clamp(dungeonSpeed, 50, 200);
+        dungeonShake = clamp(dungeonShake, 0, 200);
+        svenHidePct = clamp(svenHidePct, 0, 30);
+        svenVolume = clamp(svenVolume, 0, 150);
+        svenSpeed = clamp(svenSpeed, 50, 200);
+        svenBusts = clamp(svenBusts, 0, 2);
+        svenShake = clamp(svenShake, 0, 200);
         nucleusVolume = clamp(nucleusVolume, 0, 150);
         nucleusSpeed = clamp(nucleusSpeed, 50, 200);
         nucleusShake = clamp(nucleusShake, 0, 200);

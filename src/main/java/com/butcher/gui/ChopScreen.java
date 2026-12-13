@@ -2,6 +2,8 @@ package com.butcher.gui;
 
 import com.butcher.ButcherClient;
 import com.butcher.anim.ChopTimeline;
+import com.butcher.anim.OverflowEnding;
+import com.butcher.anim.PagesEnding;
 import com.butcher.anim.ChopTimeline.Creature;
 import com.butcher.anim.ChopTimeline.Verdict;
 import com.butcher.audio.ButcherAudio;
@@ -50,7 +52,7 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
     private final Matrix3x2f matrix = new Matrix3x2f();
 
     // Each sound once, whenever the frames happen to fall.
-    private boolean landedHead, builtUp, split, afterSplit, crumbled, arrived, priced, landed;
+    private boolean landedHead, builtUp, split, afterSplit, crumbled, arrived, priced, landed, swatted;
     /** The showcase screenshot has been asked for (config autoScreenshot). */
     private boolean shot;
     private int whooshes, hits, cycleStep, letter, line, coinTicks;
@@ -71,9 +73,13 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
     private int htBeat, htMuffled;
     // Midas.
     private boolean mdCreep, mdShine, mdCrowned, mdFall;
-    // The Glint.
-    private boolean glSeep, glSpiral, glMeet;
-    private int glPlucks;
+    // The Page Storm.
+    private boolean pgSeep, pgBurst, pgSwirl, pgClap;
+    private int pgFlaps;
+    // The Overflow.
+    private boolean ofCrack, ofBuild, ofSnap, ofBook;
+    private int ofBeat, ofLanded;
+    private long ofClinkAt = Long.MIN_VALUE / 2;
     // Every expensive ending's own score.
     private boolean scored;
 
@@ -201,64 +207,78 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
+        if (!draw(g)) return;
+        // The game itself, live, in a corner (SkyMaxx's gameplay view) - drawn last, over everything, once.
+        com.butcher.render.GameplayView.draw(g, pipFade(), 0xFFD4A62A);
+    }
+
+    /** Draws a frame; false once it has ended. */
+    private boolean draw(GuiGraphicsExtractor g) {
         long t = clock.t();
         // Nothing was said in time: the kill dropped nothing worth the cutscene.
         if (pending && t >= RESOLVE_BY) resolve(Verdict.BUST);
         if (t >= tl.total()) {
             summary();
             close();
-            return;
+            return false;
         }
-        sounds(t);
+        // Heard on its frame: the cues run ButcherAudio.LEAD_MS of picture ahead - and while the kill's drop is unknown,
+        // never as far as the split, where the outcome is heard.
+        long ahead = ButcherAudio.ahead(t, clock.speed());
+        sounds(pending ? Math.min(ahead, ChopTimeline.SPLIT - 1) : ahead);
         // The game's own golden armour for the Crown - adopted here, every frame (free once it is
         // there), because /butcher reload forgets adopted textures.
         TextureBank.adopt(com.butcher.render.art.ChopArt.TEX_ARMOR,
                 Identifier.withDefaultNamespace("textures/entity/equipment/humanoid/gold.png"), 64, 32);
-        // And the enchanting table's glyphs, the game's own particles, for Chimera's.
-        if (tl.ending() == ChopTimeline.Ending.GLINT) {
-            for (int k = 0; k < 26; k++) {
-                TextureBank.adopt(com.butcher.render.art.ChopArt.glyphTex(k),
-                        Identifier.withDefaultNamespace("textures/particle/sga_" + (char) ('a' + k) + ".png"), 8, 8);
-            }
+        // And the Sphinx's own drops, the game's gold ingot and flint, for Looting VII's pile.
+        if (tl.ending() == ChopTimeline.Ending.OVERFLOW) {
+            TextureBank.adopt(com.butcher.render.art.ChopArt.TEX_LOOT_GOLD, Identifier.withDefaultNamespace("textures/item/gold_ingot.png"), 16, 16);
+            TextureBank.adopt(com.butcher.render.art.ChopArt.TEX_LOOT_CLAW, Identifier.withDefaultNamespace("textures/item/flint.png"), 16, 16);
         }
         this.g = g;
         ChopScene.calm = (ButcherClient.config != null && ButcherClient.config.calmEffects) || com.butcher.Safety.slow();
         ChopScene.shakeK = ButcherClient.config == null ? 1f : ButcherClient.config.dianaShake / 100f;
         ChopScene.draw(this, tl, t, width, height);
-        bustLine(t);
+        bustLine(t, width, height);
         this.g = null;
-        // The game itself, live, in a corner (SkyMaxx's gameplay view) - drawn last, over everything.
-        com.butcher.render.GameplayView.draw(g, pipFade(), 0xFFD4A62A);
+        return true;
+    }
+
+    /** Whether this kill's creature can have dropped {@code v}: each drop is one creature's, the Dye anyone's. */
+    public boolean canGive(Verdict v) {
+        if (!v.win() || v == Verdict.DYE) return true;
+        return Creature.of(v, 0) == creature;
     }
 
     /**
      * A bust says one thing, briefly: whose kill it was and how long the dry streak is now (the review, D6) - so the
      * bust still means something, and the streak is there without opening the menu.
      */
-    private void bustLine(long t) {
+    private void bustLine(long t, int width, int height) {
         if (test || pending || verdict != Verdict.BUST) return;
         long from = ChopTimeline.SPLIT + 450, to = tl.total() - 250;
         if (t < from || t > to) return;
         float a = Math.min(1f, (t - from) / 200f) * Math.min(1f, (to - t) / 250f);
         int dry = com.butcher.config.ButcherStats.get().dianaDryStreak;
-        String who = switch (creature) {
-            case SPHINX -> "Sphinx";
-            case INQUISITOR -> "Minos Inquisitor";
-            case MANTICORE -> "Manticore";
-            case KING_MINOS -> "King Minos";
-            case CHAMPION -> "Minos Champion";
-        };
+        String who = creature.title();
         String line = who + " - " + String.format("%,d", dry) + (dry == 1 ? " kill" : " kills") + " without a drop";
         text(line, width / 2f, height * 0.8f, Math.max(1f, Math.min(1.35f, height / 300f)), Math.round(255 * a) << 24 | 0xB8B8B8);
     }
 
     // ================================================================== sound
 
+    private static final long SWAT_LEAD = 110;
+
     private void sounds(long t) {
         long seed = tl.seed();
         if (!landedHead && t >= ChopTimeline.LAND) {
             landedHead = true;
             ButcherAudio.onChopLand(seed);
+        }
+        // Christmas: the swish starts SWAT_LEAD before the blade reaches the Santa hat, the whump and jingle on it.
+        if (!swatted && com.butcher.Seasonal.christmas() && tl.wearsHat() && t >= tl.hatKnock() - SWAT_LEAD) {
+            swatted = true;
+            ButcherAudio.onChopHatSwat(SWAT_LEAD / 1000f, seed + 5);
         }
         if (t < ChopTimeline.SPLIT + 50) {
             while (whooshes < 4 && t >= ChopTimeline.blowTime(whooshes) - ChopTimeline.SWING_MS) {
@@ -302,7 +322,8 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
         if (tl.ending() == ChopTimeline.Ending.FLEECE) fleeceSounds(t);
         if (tl.ending() == ChopTimeline.Ending.HEART) heartSounds(t);
         if (tl.ending() == ChopTimeline.Ending.MIDAS) midasSounds(t);
-        if (tl.ending() == ChopTimeline.Ending.GLINT) glintSounds(t);
+        if (tl.ending() == ChopTimeline.Ending.PAGES) pagesSounds(t);
+        if (tl.ending() == ChopTimeline.Ending.OVERFLOW) overflowSounds(t);
         // The Dye's score starts with the geyser: the split goes quiet first.
         if (!scored && tl.special() && !tl.cheap() && t >= (tl.verdict() == Verdict.DYE ? com.butcher.anim.HuntEnding.GEYSER + 100 : ChopTimeline.SPLIT + 150)
                 && (ButcherClient.config == null || ButcherClient.config.dianaMusic)) {
@@ -411,6 +432,8 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
             case SHIMMERING_WOOL -> { root = 293.66f; scale = major; }
             case MANTI_CORE -> { root = 164.81f; scale = phrygian; }
             case CHIMERA -> { root = 185f; scale = lydian; }
+            // Hijaz on G: the Sphinx's own.
+            case LOOTING_VII -> { root = 196f; scale = new int[]{0, 1, 4, 5, 7, 8, 10}; }
             case DYE -> { root = 196f; scale = dorian; }
             default -> { return; }
         }
@@ -419,26 +442,69 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
         if (until - t > 300) ButcherAudio.onScore(root, scale, until - t);
     }
 
-    private void glintSounds(long t) {
+    private void pagesSounds(long t) {
         long seed = tl.seed();
-        if (!glSeep && t >= com.butcher.anim.GlintEnding.SEEP) {
-            glSeep = true;
-            ButcherAudio.onChiShimmer(1200, seed + 1300);
+        if (!pgSeep && t >= ChopTimeline.SPLIT + 60) {
+            pgSeep = true;
+            ButcherAudio.onChiShimmer(1300, seed + 1300);
         }
-        // A soft pluck as glyphs come off the head, like the enchanting table's.
-        while (glPlucks < 12 && t >= com.butcher.anim.GlintEnding.RISE + glPlucks * 160L) {
-            ButcherAudio.onLabCorner(((glPlucks * 7) % 12) / 11f);
-            glPlucks++;
+        if (!pgBurst && t >= PagesEnding.BURST) {
+            pgBurst = true;
+            ButcherAudio.onChopWhoosh(3, seed + 1305);
         }
-        if (!glSpiral && t >= com.butcher.anim.GlintEnding.SPIRAL) {
-            glSpiral = true;
-            ButcherAudio.onLabBuildUp(com.butcher.anim.GlintEnding.CONVERGE - t);
-            ButcherAudio.onFleeceWind(com.butcher.anim.GlintEnding.CONVERGE - t, seed + 1310);
+        if (!pgSwirl && t >= PagesEnding.SWIRL) {
+            pgSwirl = true;
+            ButcherAudio.onFleeceWind(PagesEnding.CLAP - t, seed + 1310);
+            ButcherAudio.onLabBuildUp(PagesEnding.CLAP - t);
         }
-        if (!glMeet && t >= com.butcher.anim.GlintEnding.CONVERGE) {
-            glMeet = true;
+        // The pages flapping past, closer together as the storm tightens.
+        while (pgFlaps < 14) {
+            float k = pgFlaps / 14f;
+            long at = PagesEnding.SWIRL + Math.round((PagesEnding.CLAP - PagesEnding.SWIRL) * (1 - Math.pow(1 - k, 1.7)));
+            if (t < at) break;
+            ButcherAudio.onLabCycleTick(Math.min(12, pgFlaps++));
+        }
+        if (!pgClap && t >= PagesEnding.CLAP) {
+            pgClap = true;
             ButcherAudio.silence();
             ButcherAudio.onChiSlam();
+        }
+    }
+
+    private void overflowSounds(long t) {
+        long seed = tl.seed();
+        // A clank and a coin on each numeral, the coin a step higher each time.
+        while (ofBeat < OverflowEnding.BEATS.length && t >= OverflowEnding.BEATS[ofBeat]) {
+            ButcherAudio.onMidasClank(seed + 1400 + ofBeat);
+            ButcherAudio.onThawCoin(ofBeat * 2);
+            if (ofBeat == OverflowEnding.BEATS.length - 1) ButcherAudio.onLabSlam();
+            ofBeat++;
+        }
+        // The pieces landing on the pile - at most one clink every 50 ms, or 127 of them is a buzz.
+        while (ofLanded < OverflowEnding.PIECES && t >= OverflowEnding.land(ofLanded)) {
+            ofLanded++;
+            if (t - ofClinkAt >= 50) {
+                ofClinkAt = t;
+                ButcherAudio.onThawCoin(3 + ofLanded % 9);
+            }
+        }
+        if (!ofCrack && t >= OverflowEnding.CRACK) {
+            ofCrack = true;
+            ButcherAudio.onStingCreak(520, 210f, 80f, seed + 1420);
+        }
+        if (!ofBuild && t >= OverflowEnding.BEATS[3]) {
+            ofBuild = true;
+            ButcherAudio.onThawBuildUp(OverflowEnding.SNAP - t);
+        }
+        if (!ofSnap && t >= OverflowEnding.SNAP) {
+            ofSnap = true;
+            ButcherAudio.silence();
+            ButcherAudio.onChopSplit();
+            ButcherAudio.onMidasAvalanche(seed + 1430);
+        }
+        if (!ofBook && t >= OverflowEnding.BOOK) {
+            ofBook = true;
+            ButcherAudio.onLabRising(OverflowEnding.ARRIVE - t);
         }
     }
 
@@ -706,7 +772,7 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
     }
 
     private void outlined(Component text, int fullWidth, float cx, float cy, float scale, int argb) {
-        // The font treats alpha below 4 as opaque (CLAUDE.md), so a fade stops short of it.
+        // The font treats alpha below 4 as opaque, so a fade stops short of it.
         if ((argb >>> 24) < 6) return;
         plate(cx, cy, scale, fullWidth, argb);
         int alpha = argb >>> 24;
@@ -744,13 +810,7 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
         summarised = true;
         // The Ledger's Tycoon: what this drop was worth, once.
         if (!test && verdict.win() && tl.price() > 0) com.butcher.config.ButcherStats.get().onCoins(tl.price());
-        String who = switch (creature) {
-            case SPHINX -> "Sphinx";
-            case INQUISITOR -> "Minos Inquisitor";
-            case MANTICORE -> "Manticore";
-            case KING_MINOS -> "King Minos";
-            case CHAMPION -> "Minos Champion";
-        };
+        String who = creature.title();
         String name = com.butcher.render.DianaItems.name(verdict);
         String what = verdict.win() && name != null ? name : "no rare drop";
         String price = verdict.win() && tl.price() > 0 ? " - " + String.format("%,d", tl.price()) + " coins" : "";
@@ -799,9 +859,9 @@ public class ChopScreen extends Screen implements ChopScene.Canvas, Cutscene {
     // ================================================================== leaving
 
     private void close() {
-        com.butcher.render.GameplayView.release();
         if (!active) return;
         active = false;
+        com.butcher.render.GameplayView.release();
         ButcherAudio.letRing();
         // Drawn in the HUD, not opened (CutsceneHud): taking it off is all closing is.
         com.butcher.render.CutsceneHud.hide(this);

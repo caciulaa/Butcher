@@ -19,8 +19,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The player's own Revenant Horror and Tarantula Broodfather: a tier V kill opens The Grave or The Cocoon with the drop
- * pending, its drop line fills the outcome in; tier IV plays only for its dye (the user, 2026-10-26).
+ * The player's own Revenant Horror, Tarantula Broodfather and Sven Packmaster: a tier V kill opens The Grave, The Cocoon
+ * or The Hunt with the drop pending, its drop line fills the outcome in; tier IV plays only for its dye (the user,
+ * 2026-10-26) - the Sven's tier IV for any win, known ({@link Boss#winsFrom}).
  *
  * What the user's own logs settle (29 tier V Revenant kills, 2026-10): no "SLAYER BOSS!" line comes with auto-slayer;
  * the drop line ({@code RARE DROP! (4x Foul Flesh) ...}) lands a second before {@code SLAYER QUEST COMPLETE!}, which is
@@ -58,7 +59,7 @@ public final class RevTaraWatcher {
     private final Listener listener;
     public String self = "";
     /** Which bosses play (the menu). */
-    public boolean revenant = true, tarantula = true;
+    public boolean revenant = true, tarantula = true, sven = true;
 
     /** Which slayer quest is running (SlayerQuest): a kill not seen to die plays only once its level line agrees. */
     private final SlayerQuest quest;
@@ -76,7 +77,13 @@ public final class RevTaraWatcher {
 
     /** The slayer kind a boss belongs to. */
     static SlayerQuest.Type typeOf(Boss b) {
-        return b == Boss.REVENANT ? SlayerQuest.Type.ZOMBIE : SlayerQuest.Type.SPIDER;
+        return switch (b) {
+            case REVENANT -> SlayerQuest.Type.ZOMBIE;
+            case TARANTULA -> SlayerQuest.Type.SPIDER;
+            case SVEN -> SlayerQuest.Type.WOLF;
+            // Not a slayer: never this watcher's.
+            case NECRON -> null;
+        };
     }
 
     /**
@@ -114,6 +121,16 @@ public final class RevTaraWatcher {
     }
 
     private final Map<Integer, Mob> mobs = new HashMap<>();
+    /**
+     * Every boss nametag that was ours this quest, and whether ours went without dying. The Packmaster Soul (the
+     * Sven's tier V) turns invisible and possesses its Alpha Chiefs through the fight (the 0.28 notes); if its nametag
+     * goes with it, the one that comes back is still ours - by its entity id, or as the quest's boss close by when no
+     * "Spawned by" tag says otherwise. Not yet seen in records: check the first tier V kill.
+     */
+    private final Set<Integer> ownedIds = new HashSet<>();
+    private boolean lostOurs;
+    /** When ours went: a boss already in view then is someone else's. */
+    private long lostAt = -1;
     private Boss questBoss;
     private long questAt = -1;
     private boolean oursThisQuest, killedThisQuest;
@@ -131,7 +148,12 @@ public final class RevTaraWatcher {
     private int dyingTier;
 
     private boolean on(Boss b) {
-        return b == Boss.REVENANT ? revenant : tarantula;
+        return switch (b) {
+            case REVENANT -> revenant;
+            case TARANTULA -> tarantula;
+            case SVEN -> sven;
+            case NECRON -> false;
+        };
     }
 
     // ------------------------------------------------------------------ chat
@@ -219,8 +241,8 @@ public final class RevTaraWatcher {
             } else if (!killedThisQuest && context != null && on(context)) {
                 Drop known = bestDrop != null && now - bestAt <= DROP_WAIT_MS ? bestDrop : Drop.BUST;
                 int tier = oursThisQuest ? oursTier : 0;
-                if (tier == 4) {
-                    if (known.dye()) await(context, known, bestLine, "a tier IV " + known.title, now);
+                if (tier > 0 && tier < context.top) {
+                    if (context.playsBelowTop(tier, known)) await(context, known, bestLine, "a tier " + tier + " " + known.title, now);
                 } else if (oursThisQuest) {
                     await(context, known, bestLine, "yours died out of sight", now);
                 } else if (known.win()) {
@@ -305,6 +327,11 @@ public final class RevTaraWatcher {
                 m.firstSeen = now;
                 m.boss = kind;
                 mobs.put(m.id, m);
+                if (ownedIds.contains(m.id) && oursThisQuest && !killedThisQuest) {
+                    m.ownerLooked = true;
+                    m.tier = RevTaraDrops.tierOf(name);
+                    own(m, "its nametag came back");
+                }
             }
             seen.add(tag.id());
             m.distSq = tag.distSq();
@@ -318,6 +345,7 @@ public final class RevTaraWatcher {
             claim(m, owners, now);
             if (m.owned && !m.dead && hp != null && hp <= 0) {
                 m.dead = true;
+                ownedIds.remove(m.id);
                 killed(m.boss, m.tier, "its nametag reads 0", now, false);
             }
         }
@@ -328,8 +356,11 @@ public final class RevTaraWatcher {
             if (!m.owned || m.dead || teleported) continue;
             if (now - m.firstSeen >= MIN_SEEN_MS && m.distSq <= GONE_REACH * GONE_REACH && m.hp >= 0 && m.maxHp > 0 && m.hp <= m.maxHp * 0.05) {
                 m.dead = true;
+                ownedIds.remove(m.id);
                 killed(m.boss, m.tier, "its nametag went at " + fmt(m.hp), now, false);
             } else {
+                lostOurs = true;
+                lostAt = now;
                 log.note("§8" + name(m.boss) + ": your boss's nametag went at " + (m.hp < 0 ? "?" : fmt(m.hp)) + " - not a kill");
             }
         }
@@ -358,6 +389,13 @@ public final class RevTaraWatcher {
                 && m.firstSeen >= questAt && m.distSq <= FALLBACK_REACH * FALLBACK_REACH) {
             own(m, "first seen " + Math.round(Math.sqrt(m.distSq)) + " blocks away during your quest (no \"Spawned by\" seen)");
         }
+        // Ours went without dying and a boss of its kind is back close by, with no owner's tag: ours again (above).
+        if (m.owner == null && !m.ownerLooked && now - m.firstSeen >= OWNER_WAIT_MS && lostOurs && m.firstSeen >= lostAt
+                && oursThisQuest && !killedThisQuest
+                && oursBoss == m.boss && !anyOwnedAlive() && m.distSq <= FALLBACK_REACH * FALLBACK_REACH) {
+            m.ownerLooked = true;
+            own(m, "back " + Math.round(Math.sqrt(m.distSq)) + " blocks away after yours went (no \"Spawned by\" seen)");
+        }
     }
 
     private void own(Mob m, String why) {
@@ -373,6 +411,8 @@ public final class RevTaraWatcher {
             return;
         }
         m.owned = true;
+        ownedIds.add(m.id);
+        lostOurs = false;
         oursThisQuest = true;
         oursBoss = m.boss;
         oursTier = m.tier;
@@ -391,10 +431,10 @@ public final class RevTaraWatcher {
         }
         killedThisQuest = true;
         oursTier = tier;
-        boolean t4 = tier > 0 && tier < 5;
+        boolean t4 = tier > 0 && tier < boss.top;
         if (bestDrop != null && bestDrop.win() && now - bestAt <= 1_500) {
-            if (t4 && !bestDrop.dye()) {
-                log.note("§8" + name(boss) + ": your tier " + tier + " died - " + how + "; only a dye plays below tier V");
+            if (t4 && !boss.playsBelowTop(tier, bestDrop)) {
+                log.note("§8" + name(boss) + ": your tier " + tier + " died - " + how + "; only a dye plays below tier " + (boss.top == 5 ? "V" : "IV"));
                 return;
             }
             log.note("§a" + name(boss) + ": yours died - " + how + "; it dropped " + bestDrop.title);
@@ -402,8 +442,10 @@ public final class RevTaraWatcher {
             return;
         }
         if (t4) {
-            // Tier IV: nothing opens on the kill; a dye line in the next moments plays on its own (QUEST COMPLETE).
-            log.note("§8" + name(boss) + ": your tier " + tier + " died - " + how + "; it only plays for a dye");
+            // Under the top tier: nothing opens on the kill; a dye line (or the Sven's tier IV win) in the next moments
+            // plays on its own, known (QUEST COMPLETE).
+            log.note("§8" + name(boss) + ": your tier " + tier + " died - " + how + "; it only plays for "
+                    + (tier >= boss.winsFrom ? "a win, once it drops" : "a dye"));
             killedThisQuest = false;
             return;
         }
@@ -423,7 +465,15 @@ public final class RevTaraWatcher {
         killed(boss, tier, how, now, true);
     }
 
+    private boolean anyOwnedAlive() {
+        for (Mob o : mobs.values()) if (o.owned && !o.dead) return true;
+        return false;
+    }
+
     private void forget() {
+        ownedIds.clear();
+        lostOurs = false;
+        lostAt = -1;
         dyingSince = -1;
         oursThisQuest = false;
         killedThisQuest = false;
@@ -447,7 +497,7 @@ public final class RevTaraWatcher {
         if (dyingSince >= 0) armedUntil = now + ARM_MS;
         for (Mob m : mobs.values()) {
             if (!m.owned || m.dead || m.distSq > ARM_RADIUS * ARM_RADIUS || m.hp < 0 || m.maxHp <= 0) continue;
-            if (m.tier > 0 && m.tier < 5) continue;
+            if (m.tier > 0 && m.tier < m.boss.top) continue;
             if (m.hp > m.maxHp * pct / 100.0) continue;
             if (now >= armedUntil) log.note("§7" + name(m.boss) + ": yours is at " + fmt(m.hp) + " - hiding the HUD");
             armedUntil = now + ARM_MS;

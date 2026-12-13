@@ -42,7 +42,7 @@ public class NucleusScreen extends Screen implements ChopScene.Canvas, Cutscene 
     /** Null until the still layers are baked: the scene's time starts then. */
     private com.butcher.anim.SceneClock clock;
     private final long openedAt = System.currentTimeMillis();
-    private boolean shortened, summarised, shot;
+    private boolean shortened, summarised, shot, jingled;
 
     private GuiGraphicsExtractor g;
     private java.util.List<HellionSound.Cue> cues;
@@ -185,13 +185,19 @@ public class NucleusScreen extends Screen implements ChopScene.Canvas, Cutscene 
             close();
             return;
         }
-        sounds(t);
+        // Heard on its frame: the cues run ButcherAudio.LEAD_MS of picture ahead.
+        sounds(ButcherAudio.ahead(t, clock.speed()));
         // The snap's dust needs the world as it is: asked for a moment before, read before the GUI on a later frame.
         if (gauntlet != null && !worldAsked && gauntlet.ending() == GauntletTimeline.Ending.SNAP && t >= gauntlet.snapAt() - 250) {
             worldAsked = true;
             com.butcher.render.WorldFreeze.request();
         }
         if (t >= tl.textAt() - 600) price();
+        // Christmas: sleigh bells as a win's name comes up (the Vault has no counted price to land on).
+        if (!jingled && tl.tier() != NucleusTimeline.Tier.PLAIN && t >= tl.textAt()) {
+            jingled = true;
+            ButcherAudio.onNucleusBells();
+        }
         // The screenshot once the showcase is complete: its name up and its price counted.
         if (!shot && !test && tl.tier() != NucleusTimeline.Tier.PLAIN && t >= tl.textAt() + 1500) {
             shot = true;

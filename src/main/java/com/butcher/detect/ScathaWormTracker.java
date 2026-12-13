@@ -207,6 +207,7 @@ public final class ScathaWormTracker {
         List<ArmorStand> stands = level.getEntitiesOfClass(ArmorStand.class, scanBox);
         Set<Integer> matched = new HashSet<>();
         int currentLowestHp = Integer.MAX_VALUE;
+        boolean currentEngaged = false;
 
         debugDump(stands, now);
 
@@ -238,11 +239,13 @@ public final class ScathaWormTracker {
                 }
                 sighting.lastHp = hp;
                 if (hp < currentLowestHp) currentLowestHp = hp;
+                if (sighting.owned && sighting.lastDistanceSq <= OWN_HIT_RADIUS * OWN_HIT_RADIUS) currentEngaged = true;
             }
             matched.add(stand.getId());
         }
 
         lowestTrackedHp = currentLowestHp;
+        engaged = currentEngaged;
 
         // While a Scatha is in front of us, grab its real texture. A worm segment is an
         // armour stand wearing a player head, so the skin on those heads IS the mob's
@@ -491,6 +494,13 @@ public final class ScathaWormTracker {
         return lowestTrackedHp <= hpThreshold;
     }
 
+    /** A Scatha we have hit is still in reach: its pet's drop sound could come any tick (audio/SoundHold). */
+    private volatile boolean engaged;
+
+    public boolean engaged() {
+        return engaged;
+    }
+
     /**
      * Forgets everything. Called when there is no world, so that re-entering one starts the
      * settle counter again rather than treating the whole previous world as having just died.
@@ -498,6 +508,7 @@ public final class ScathaWormTracker {
     public void reset() {
         sightings.clear();
         lowestTrackedHp = Integer.MAX_VALUE;
+        engaged = false;
         ticksInWorld = 0;
         lastEntityCount = 0;
         lastPlayerPos = null;

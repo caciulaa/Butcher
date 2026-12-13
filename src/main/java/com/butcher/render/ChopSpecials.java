@@ -2,7 +2,8 @@ package com.butcher.render;
 
 import com.butcher.anim.ChopTimeline;
 import com.butcher.anim.FleeceEnding;
-import com.butcher.anim.GlintEnding;
+import com.butcher.anim.OverflowEnding;
+import com.butcher.anim.PagesEnding;
 import com.butcher.anim.HeartEnding;
 import com.butcher.anim.MidasEnding;
 import com.butcher.anim.HuntEnding;
@@ -43,9 +44,10 @@ final class ChopSpecials {
                 FleeceEnding e = tl.fleece();
                 light(0f, 4f, 0f, 10f, FleeceEnding.GOLD, 0.45f * e.halves(t) * ease01((t - FleeceEnding.UNRAVEL) / 500f));
             }
-            case GLINT -> {
-                GlintEnding e = tl.glint();
-                light(0f, 3f, 0f, 11f, ChopTimeline.ENCHANT_PINK, 0.45f * e.drain(t) * ease01((t - GlintEnding.SEEP) / 400f));
+            case PAGES -> light(0f, 3f, 0f, 11f, ChopTimeline.ENCHANT_PINK,
+                    0.45f * tl.pages().drain(t) * ease01((t - ChopTimeline.SPLIT) / 400f));
+            case OVERFLOW -> {
+                if (t < OverflowEnding.SNAP) light(0f, 3f, 0f, 12f, BLUE_LIGHT, 0.5f * ease01((t - ChopTimeline.SPLIT) / 400f));
             }
             case MIDAS -> {
                 if (t >= MidasEnding.COLLAPSE) light(0f, tl.midas().crown(t)[0], 0f, 9f, MidasEnding.GOLD_LIGHT, 0.5f);
@@ -68,6 +70,7 @@ final class ChopSpecials {
         if (tl.ending() == ChopTimeline.Ending.STING) stingDecal(tl, t, c);
         if (tl.ending() == ChopTimeline.Ending.HUNT) huntCracks(tl, t, c);
         if (tl.ending() == ChopTimeline.Ending.HEART) beatRings(tl, t, c);
+        if (tl.ending() == ChopTimeline.Ending.OVERFLOW) overflowCrack(tl, t, c);
     }
 
     /**
@@ -92,18 +95,19 @@ final class ChopSpecials {
             case FLEECE -> fleece(tl, t, c);
             case HEART -> heart(tl, t, w, h, c);
             case MIDAS -> midas(tl, t, w, h, c);
-            case GLINT -> glint(tl, t, w, h, c);
+            case PAGES -> pages(tl, t, w, h, c);
+            case OVERFLOW -> overflow(tl, t, w, h, c);
             default -> { }
         }
     }
 
-    // ================================================================== Chimera I: the glint
+    // ================================================================== Chimera I: the page storm
 
-    /** The glint on the board and the halves, while there is any. */
+    /** The glint on the board and the halves, from the split until the pages have pulled it out. */
     static ChopScene.Glint glint(ChopTimeline tl, long t) {
-        if (tl.ending() != ChopTimeline.Ending.GLINT || t < GlintEnding.SEEP || t >= GlintEnding.CONVERGE) return null;
-        GlintEnding e = tl.glint();
-        int[] sc = GlintEnding.scroll(t);
+        if (tl.ending() != ChopTimeline.Ending.PAGES || t < ChopTimeline.SPLIT || t >= PagesEnding.CLAP) return null;
+        PagesEnding e = tl.pages();
+        int[] sc = PagesEnding.scroll(t);
         return new ChopScene.Glint() {
             public float alpha(float x, float y, float z) {
                 return e.glint(x, y, z, t);
@@ -115,62 +119,194 @@ final class ChopSpecials {
         };
     }
 
-    private static final int[] GLYPH_TINTS = {ChopTimeline.ENCHANT_PINK, 0xC77DFF, 0xF4D9FF, 0xE070F0};
+    private static final int[] PAGE_RECT = {0, 0, 12, 15};
 
-    private static void glint(ChopTimeline tl, long t, int w, int h, ChopScene.Canvas c) {
-        GlintEnding e = tl.glint();
+    private static void pages(ChopTimeline tl, long t, int w, int h, ChopScene.Canvas c) {
+        PagesEnding e = tl.pages();
         int pink = ChopTimeline.ENCHANT_PINK;
-        // The enchantment filling the air: a soft violet glow in from the edges, breathing. (Tiles of
-        // the glint texture along the edges drew as a hard, seamed frame.)
-        float edges = e.edges(t);
-        if (edges > 0.01f) {
-            float breathe = 0.8f + 0.2f * (float) Math.sin(t / 300.0);
-            // Corners only, and faint: at 55% it grew into a thick purple frame over the whole edge (the review, D7).
-            c.sprite(ChopArt.TEX_VIGNETTE, w / 2f, h / 2f, w * 1.22f, h * 1.22f, 0f, alpha(0.25f * edges * breathe * sceneAlpha) | 0x7A2E9E);
-        }
-        // The enchanting glyphs: out of the head, round it, then spiralling into the point.
-        project(0f, GlintEnding.POINT_Y, 0f);
+        project(0f, PagesEnding.POINT_Y, 0f);
         float cxp = P[0], cyp = P[1];
-        float spiral = t >= GlintEnding.SPIRAL && t < GlintEnding.CONVERGE ? (t - GlintEnding.SPIRAL) / (float) (GlintEnding.CONVERGE - GlintEnding.SPIRAL) : 0f;
-        if (spiral > 0f) glow(c, cxp, cyp, (6f + 16f * spiral) * size, pink, 0.2f + 0.6f * spiral);
-        for (int k = 0; k < GlintEnding.GLYPHS; k++) {
-            float[] q = e.glyph(k, t);
+        // The eye of the storm: a pink light at the point, brighter as the pages close in.
+        float wind = e.wind(t);
+        if (wind > 0.01f) glow(c, cxp, cyp, (6f + 18f * wind) * size, pink, 0.12f + 0.5f * wind);
+        // The pages, far ones first: no depth buffer, so they are sorted.
+        List<float[]> ps = new ArrayList<>();
+        for (int k = 0; k < e.count(); k++) {
+            float[] q = e.page(k, t);
             if (q == null) continue;
-            project(q[0], q[1], q[2]);
-            float s = q[3] * size * 1.45f;
-            int tint = GLYPH_TINTS[k % GLYPH_TINTS.length];
-            glow(c, P[0], P[1], s * 2.4f, tint, 0.3f * q[5]);
-            c.sprite(ChopArt.glyphTex((int) q[4]), P[0], P[1], s, s, 0f, alpha(q[5] * sceneAlpha) | tint);
+            float[] r = new float[q.length + 1];
+            System.arraycopy(q, 0, r, 0, q.length);
+            r[q.length] = depth(q[0], q[1], q[2]);
+            ps.add(r);
         }
-        // The flash where it all meets, and the book.
+        ps.sort((a, b) -> Float.compare(a[8], b[8]));
+        for (float[] q : ps) {
+            // The page's own edges: across and up, turned by roll, pitch, then yaw.
+            float[] u = turn(PagesEnding.PAGE_W, 0f, 0f, q[3], q[4], q[5]);
+            float[] v = turn(0f, -PagesEnding.PAGE_H, 0f, q[3], q[4], q[5]);
+            float ox = q[0] - u[0] / 2f - v[0] / 2f, oy = q[1] - u[1] / 2f - v[1] / 2f, oz = q[2] - u[2] / 2f - v[2] / 2f;
+            float shimmer = Math.min(1f, q[7]);
+            int tint = alpha(q[6]) | mix(0xFFFFFF, 0xF0A0F0, 0.15f + 0.6f * shimmer);
+            worldQuad(ChopArt.TEX_PAGE, PAGE_RECT, ox, oy, oz, u[0], u[1], u[2], v[0], v[1], v[2], tint, c);
+            if (shimmer > 0.55f) {
+                project(q[0], q[1], q[2]);
+                glow(c, P[0], P[1], 3.2f * size, pink, 0.45f * (shimmer - 0.55f) / 0.45f * q[6]);
+            }
+        }
+        // The clap: a flash and two rings where the pages meet.
         float flash = e.flash(t);
         if (flash > 0.01f) {
-            glow(c, cxp, cyp, 40f * size * (1.3f - 0.3f * flash), 0xFFFFFF, 0.9f * flash);
-            c.sprite(ChopArt.TEX_RING, cxp, cyp, 50f * size * (1f - flash), 50f * size * (1f - flash), 0f, alpha(0.9f * flash * sceneAlpha) | pink);
-            c.sprite(ChopArt.TEX_RING, cxp, cyp, 30f * size * (1f - flash), 30f * size * (1f - flash), 0f, alpha(0.7f * flash * sceneAlpha) | 0xFFFFFF);
+            glow(c, cxp, cyp, 26f * size * (1.3f - 0.3f * flash), 0xFFFFFF, 0.6f * flash);
+            c.sprite(ChopArt.TEX_RING, cxp, cyp, 46f * size * (1f - flash), 46f * size * (1f - flash), 0f, alpha(0.9f * flash * sceneAlpha) | pink);
+            c.sprite(ChopArt.TEX_RING, cxp, cyp, 28f * size * (1f - flash), 28f * size * (1f - flash), 0f, alpha(0.7f * flash * sceneAlpha) | 0xFFFFFF);
         }
-        if (t >= GlintEnding.CONVERGE) {
+        if (t >= PagesEnding.CLAP) {
             float rays = tl.rays(t);
             if (rays > 0.01f) {
                 float spin = (t - tl.arrive()) / 40f;
-                c.sprite(ChopArt.TEX_RAYS, cxp, cyp, 28f * size * rays, 28f * size * rays, spin, alpha(0.55f * rays * sceneAlpha) | pink);
-                c.sprite(ChopArt.TEX_RAYS, cxp, cyp, 18f * size * rays, 18f * size * rays, -spin * 1.6f, alpha(0.35f * rays * sceneAlpha) | 0xFFFFFF);
+                c.sprite(ChopArt.TEX_RAYS, cxp, cyp, 26f * size * rays, 26f * size * rays, spin, alpha(0.5f * rays * sceneAlpha) | pink);
             }
-            float pulse = 0.5f + 0.5f * (float) Math.sin((t - GlintEnding.CONVERGE) / 260.0);
-            glow(c, cxp, cyp, 16f * size, pink, 0.35f + 0.25f * pulse);
-            // A few glyphs still circling the book, slowly - the enchantment settled in it.
-            for (int k = 0; k < 6; k++) {
-                double a = k * Math.PI / 3 + (t - GlintEnding.CONVERGE) / 900.0;
-                float r = 7f * size, bob = (float) Math.sin((t - GlintEnding.CONVERGE) / 400.0 + k) * 0.8f * size;
-                float ga = ease01((t - GlintEnding.CONVERGE - 300 - k * 80) / 400f);
-                c.sprite(ChopArt.glyphTex((k * 7) % 26), cxp + (float) Math.cos(a) * r, cyp + (float) Math.sin(a) * r * 0.35f + bob,
-                        size * 0.9f, size * 0.9f, 0f, alpha(0.8f * ga * sceneAlpha) | GLYPH_TINTS[k % 4]);
-            }
+            float pulse = 0.5f + 0.5f * (float) Math.sin((t - PagesEnding.CLAP) / 260.0);
+            glow(c, cxp, cyp, 15f * size, pink, 0.3f + 0.2f * pulse);
             float itemSize = Math.max(24f, 10f * size) * ChopScene.showScale;
             { float[] fitted = fit(cyp, itemSize); cyp = fitted[0]; itemSize = fitted[1]; }
-            float grow = easeOutBackLocal((t - GlintEnding.CONVERGE) / 350f);
+            float grow = easeOutBackLocal((t - PagesEnding.CLAP) / 300f);
             ChopScene.showItem(c, cxp, cyp, itemSize * grow, sceneAlpha, 0f);
             specialText(tl, t, cxp, cyp + itemSize * 0.62f + 6f * textScale(), ChopTimeline.ENCHANT_PINK, 0xF0C8DA, c);
+        }
+    }
+
+    /** A vector turned by roll (about Z), then pitch (about X), then yaw (about Y). */
+    private static float[] turn(float x, float y, float z, float yaw, float pitch, float roll) {
+        float cr = (float) Math.cos(roll), sr = (float) Math.sin(roll);
+        float x1 = x * cr - y * sr, y1 = x * sr + y * cr;
+        float cp2 = (float) Math.cos(pitch), sp2 = (float) Math.sin(pitch);
+        float y2 = y1 * cp2 - z * sp2, z2 = y1 * sp2 + z * cp2;
+        float cy2 = (float) Math.cos(yaw), sy2 = (float) Math.sin(yaw);
+        return new float[]{x1 * cy2 + z2 * sy2, y2, -x1 * sy2 + z2 * cy2};
+    }
+
+    // ================================================================== Looting VII: the overflow
+
+    /** A lighter Egyptian blue for light and glows: the real one is dark, and a tint can only darken. */
+    static final int BLUE_LIGHT = 0x4C7BEA;
+    private static final int GOLD_NAME = 0xFFD84A, NUMERAL = 0xFFD84A, NUMERAL_INK = 0x241405, CRACK_RED = 0xFF5040;
+
+    /**
+     * The crack in the board, on the board's own clock and fall: in from its front edge over the top, then down the front
+     * face, zig-zagging - the face the camera sees; across the top it was under the halves and the pile.
+     */
+    private static void overflowCrack(ChopTimeline tl, long t, ChopScene.Canvas c) {
+        OverflowEnding e = tl.overflow();
+        float run = e.crack(t);
+        if (run <= 0f) return;
+        float front = ChopTimeline.BLOCK_D + 0.02f;
+        int seed = (int) Math.floorMod(tl.seed(), 7);
+        // Over the top, from the front edge in.
+        int inTop = Math.round(run * 4f);
+        for (int k = 0; k < inTop; k++) {
+            float x = Math.round(0.8f * (float) Math.sin(k * 1.9 + seed));
+            worldQuad(ChopScene.SHEET, ChopArt.WHITE, x - 0.5f, 0.03f, ChopTimeline.BLOCK_D - k - 1f, 1f, 0f, 0f, 0f, 0f, 1f, alpha(0.95f) | 0x140A04, c);
+        }
+        // Down the front face.
+        int down = Math.round(run * ChopTimeline.BLOCK_H * 2f);
+        for (int k = 0; k < down; k++) {
+            float y = -k * 0.5f, x = 0.5f * Math.round(1.6f * (float) Math.sin(k * 1.3 + seed));
+            worldQuad(ChopScene.SHEET, ChopArt.WHITE, x - 0.5f, y, front, 1f, 0f, 0f, 0f, -0.5f, 0f, alpha(0.95f) | 0x140A04, c);
+            // The drop's light seeping out of it.
+            worldQuad(ChopScene.SHEET, ChopArt.WHITE, x - 0.15f, y, front + 0.01f, 0.3f, 0f, 0f, 0f, -0.5f, 0f, alpha(0.7f * run) | BLUE_LIGHT, c);
+        }
+    }
+
+    private static void overflow(ChopTimeline tl, long t, int w, int h, ChopScene.Canvas c) {
+        OverflowEnding e = tl.overflow();
+        // The pieces, far ones first.
+        List<float[]> ps = new ArrayList<>();
+        for (int i = 0; i < OverflowEnding.PIECES; i++) {
+            float[] q = e.piece(i, t);
+            if (q == null) continue;
+            ps.add(new float[]{q[0], q[1], q[2], q[3], q[4], q[5], i, depth(q[0], q[1], q[2])});
+        }
+        ps.sort((a, b) -> Float.compare(a[7], b[7]));
+        float s = 2.7f * size;
+        for (float[] q : ps) {
+            int i = (int) q[6];
+            project(q[0], q[1], q[2]);
+            float x = P[0], y = P[1], wide = s * (0.3f + 0.7f * Math.abs(q[4]));
+            int kind = e.kind(i);
+            String tex = kind == OverflowEnding.GOLD ? ChopArt.TEX_LOOT_GOLD : ChopArt.TEX_LOOT_CLAW;
+            float a = q[5] * sceneAlpha;
+            // A black silhouette behind for the outline, as everything in the scene has.
+            c.sprite(tex, x, y, wide + 2f, s + 2f, q[3], alpha(a) | 0x000000);
+            c.sprite(tex, x, y, wide, s, q[3], alpha(a) | 0xFFFFFF);
+            if (e.glints(i)) {
+                // Enchanted: the glint sliding over it, and now and then a twinkle.
+                float g = 0.5f + 0.5f * (float) Math.sin(t / 160.0 + i * 1.3);
+                c.sprite(tex, x, y, wide, s, q[3], alpha(0.3f * g * a) | 0xC060FF);
+                if (((t / 90) + i * 7) % 23 == 0) glow(c, x, y, s * 0.9f, 0xFFFFFF, 0.8f * q[5]);
+            }
+        }
+        // The numerals, at the top of the screen.
+        numerals(e, t, w, h, c);
+        // The snap: light out of the break where the book comes from.
+        float burst = e.burst(t);
+        project(0f, 1f, 0f);
+        if (burst > 0.01f) {
+            glow(c, P[0], P[1], 34f * size * (1.3f - 0.3f * burst), 0xFFFFFF, 0.8f * burst);
+            c.sprite(ChopArt.TEX_RING, P[0], P[1], 44f * size * (1f - burst), 44f * size * (1f - burst), 0f, alpha(0.85f * burst * sceneAlpha) | BLUE_LIGHT);
+        }
+        float[] book = e.book(t);
+        if (book == null) return;
+        project(0f, book[0], 0f);
+        float cxp = P[0], cyp = P[1];
+        float rays = tl.rays(t);
+        if (rays > 0.01f) {
+            float spin = (t - tl.arrive()) / 40f;
+            c.sprite(ChopArt.TEX_RAYS, cxp, cyp, 26f * size * rays, 26f * size * rays, spin, alpha(0.5f * rays * sceneAlpha) | BLUE_LIGHT);
+        }
+        glow(c, cxp, cyp, 15f * size, BLUE_LIGHT, 0.4f + 0.15f * (float) Math.sin((t - OverflowEnding.BOOK) / 260.0));
+        float itemSize = Math.max(24f, 10f * size) * ChopScene.showScale;
+        { float[] fitted = fit(cyp, itemSize); cyp = fitted[0]; itemSize = fitted[1]; }
+        ChopScene.showItem(c, cxp, cyp, itemSize * book[1], sceneAlpha, 0f);
+        if (t >= tl.arrive()) specialText(tl, t, cxp, cyp + itemSize * 0.62f + 6f * textScale(), GOLD_NAME, 0xB8C8FF, c);
+    }
+
+    /** The roman numerals climbing at the top, pixel art: I and V. */
+    private static final String[] GLYPH_I = {"###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"};
+    private static final String[] GLYPH_V = {"#...#", "#...#", "#...#", ".#.#.", ".#.#.", ".#.#.", "..#.."};
+
+    private static void numerals(OverflowEnding e, long t, int w, int h, ChopScene.Canvas c) {
+        int n = e.numeral(t);
+        float a = e.numeralAlpha(t) * sceneAlpha;
+        if (n < 0 || a <= 0.01f) return;
+        String word = OverflowEnding.NUMERALS[n];
+        float stamp = e.stamp(t), cell = Math.max(2f, Math.round(h / 100f)) * stamp;
+        float tremble = e.tremble(t);
+        float jx = tremble * cell * 0.6f * (float) Math.sin(t * 1.9), jy = tremble * cell * 0.4f * (float) Math.cos(t * 2.3);
+        // III flushes red as the board cracks under it.
+        float red = t >= OverflowEnding.CRACK && t < OverflowEnding.BEATS[3] ? (float) Math.exp(-(t - OverflowEnding.CRACK) / 220.0) : 0f;
+        int colour = mix(NUMERAL, CRACK_RED, red);
+        int cols = 0;
+        for (char ch : word.toCharArray()) cols += (ch == 'V' ? 5 : 3) + 1;
+        cols -= 1;
+        float x0 = w / 2f - cols * cell / 2f + jx, y0 = h * 0.1f + jy;
+        glow(c, w / 2f + jx, y0 + 3.5f * cell, (cols + 10) * cell * 1.3f, BLUE_LIGHT, 0.5f * a);
+        c.text("LOOTING", w / 2f, y0 - 9f * textScale(), textScale(), alpha(a) | 0xB8C8FF);
+        // The ink round it first, then the gold.
+        for (int pass = 0; pass < 2; pass++) {
+            float x = x0;
+            for (char ch : word.toCharArray()) {
+                String[] g = ch == 'V' ? GLYPH_V : GLYPH_I;
+                for (int r = 0; r < g.length; r++) {
+                    for (int q = 0; q < g[r].length(); q++) {
+                        if (g[r].charAt(q) != '#') continue;
+                        float px = x + q * cell, py = y0 + r * cell;
+                        if (pass == 0) c.fill(px - cell * 0.5f, py - cell * 0.5f, cell * 2f, cell * 2f, alpha(a) | NUMERAL_INK);
+                        else c.fill(px, py, cell, cell, alpha(a) | (r == 0 ? mix(colour, 0xFFFFFF, 0.4f) : colour));
+                    }
+                }
+                x += ((ch == 'V' ? 5 : 3) + 1) * cell;
+            }
         }
     }
 

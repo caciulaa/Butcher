@@ -55,7 +55,8 @@ public final class GameplayView {
      */
     public static void draw(GuiGraphicsExtractor g, float appear, int edge) {
         int corner = corner();
-        if (broken || corner == 0) {
+        // With the cutscene in the corner instead (MiniCutscene), the game is the whole screen already.
+        if (broken || corner == 0 || MiniCutscene.on()) {
             release();
             return;
         }

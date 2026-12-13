@@ -108,9 +108,12 @@ public final class SlayerScene {
 
     public static void draw(ChopScene.Canvas c, SlayerTimeline tl, Show show, long t, int w, int h) {
         float master = tl.master(t);
+        // Necron's room goes out dark before the dim lifts (NecronScene.draw), so the dim holds longer.
+        float dim = tl.boss() == SlayerTimeline.Boss.NECRON ? Math.min(clamp01(t / (float) SlayerTimeline.APPEAR), clamp01(tl.fadeOut(t) / 0.45f)) : master;
         // As dark as every other cutscene's (0.8; it was 0.5 and the game showed through more - the user).
-        c.fill(0, 0, w, h, ChopScene.alpha(0.8f * master * ChopScene.dimScale) | 0x07060A);
+        c.fill(0, 0, w, h, ChopScene.alpha(0.8f * dim * ChopScene.dimScale) | 0x07060A);
         if (master <= 0.01f) return;
+        Snow.screen(c::fill, w, h, SlayerFx.gridFor(h), t, master);
         ChopScene.sceneAlpha = master;
         U = SlayerFx.gridFor(h);
         ChopScene.lightCount = 0;
@@ -123,12 +126,17 @@ public final class SlayerScene {
         ChopScene.inkFour = true;
         try {
             if (tl.boss() == SlayerTimeline.Boss.REVENANT) grave(c, tl, show, t, w, h);
+            else if (tl.boss() == SlayerTimeline.Boss.SVEN) SvenScene.draw(c, tl, show, t, w, h);
+            else if (tl.boss() == SlayerTimeline.Boss.NECRON) NecronScene.draw(c, tl, show, t, w, h);
             else cocoon(c, tl, show, t, w, h);
         } finally {
             ChopScene.inkFour = false;
             ChopScene.inkWidth = 0f;
             ChopScene.lightCount = 0;
             ChopScene.sceneAlpha = 1f;
+            ChopScene.sceneDark = 0f;
+            ChopScene.quadAlpha = -1f;
+            ChopScene.roll(0f);
         }
     }
 
@@ -158,6 +166,7 @@ public final class SlayerScene {
                       float r, float g, float b, float alpha, ChopScene.Canvas c) {
         if (alpha <= 0.02f) return;
         inkOnly(x, y, z, ax, ay, az, hx, hy, hz, tex, rects, alpha, c);
+        if (Polish.rims != null) Polish.rimBox(c, x, y, z, ax, ay, az, hx, hy, hz, rects, alpha);
         plain(x, y, z, ax, ay, az, hx, hy, hz, tex, rects, r, g, b, alpha, c);
     }
 
@@ -297,6 +306,8 @@ public final class SlayerScene {
                 inkOnly(gx, 1.04f, mz, 0f, 0f, 0f, 1.5f, 0.22f, 2.1f, DIRT, TILE, 1f, c);
                 ChopScene.box(gx, 0.42f, mz, 0f, 0f, 0f, 2.2f, 0.42f, 2.7f, EARTH, HEAP_LOW, 0.62f, 0.56f, 0.5f, 0f, 1f, c);
                 ChopScene.box(gx, 1.04f, mz, 0f, 0f, 0f, 1.5f, 0.22f, 2.1f, EARTH, HEAP_TOP, 0.62f, 0.56f, 0.5f, 0f, 1f, c);
+                // Christmas: snow on the hump.
+                if (com.butcher.Seasonal.christmas()) snowOn(c, gx, 1.26f, mz, 0f, 1.45f, 2.05f);
             }
         }
         GraveEndings.afterYard(c, tl, t, w, h);
@@ -304,6 +315,9 @@ public final class SlayerScene {
         // The gravestone, its name cut into it.
         if (GraveEndings.ownsStone(tl, t)) GraveEndings.splitStone(c, tl, t);
         else headstone(c, 0f, -8.5f, 11f, 0f, 0.86f, true);
+        // Christmas: a wreath hung on its front above the letters (below them the coffin hides it). Not once the
+        // Reaper's cut has taken the top off.
+        if (com.butcher.Seasonal.christmas() && !GraveEndings.ownsStone(tl, t)) wreath(c, 0f, 8.4f, -8.5f + 0.95f + 0.03f);
 
         // The light under the lid: from the last blow, the same pale light whatever is down there.
         long struck = beats[beats.length - 1];
@@ -316,6 +330,7 @@ public final class SlayerScene {
         coffin(c, GraveEndings.coffinOpen(tl, t), Float.floatToRawIntBits(glow[0]), glow[1]);
         if (since >= 0 && GraveEndings.ownsLid(tl)) GraveEndings.lid(c, tl, t, since);
         else lid(c, tl, t, since, seed);
+        if (since >= 0 && win && com.butcher.Seasonal.christmas()) ribbonSnaps(c, since, seed);
 
         // The mound over it: three layers, one dug off on each of the first three blows - one silhouette, inked once.
         mound(c, tl, t);
@@ -373,6 +388,8 @@ public final class SlayerScene {
             plain(p[0], p[1], p[2], 0f, 0f, tilt, p[3], p[4], hd, MOSSY, scaled(p[3], p[4], hd, stone + i), tint, tint * 1.04f, tint, 1f, c);
         }
         if (engraved) lettering(c, x, z, body, hd);
+        // Christmas: snow on its top.
+        if (com.butcher.Seasonal.christmas()) snowOn(c, x, height, z, tilt, hw * 0.5f, hd);
     }
 
     /** "R.I.P." on the main stone's front: {@code body} its body's height, {@code hd} its half depth. */
@@ -405,6 +422,7 @@ public final class SlayerScene {
             float jx = rattle * 0.3f * (float) Math.sin(t * 0.09), jy = rattle * 0.22f * Math.abs((float) Math.sin(t * 0.13));
             float rz = rattle * 0.04f * (float) Math.sin(t * 0.07);
             inked(jx, LID_Y + jy, 0f, 0f, 0f, rz, 6.8f, 0.42f, 3.2f, DARK_OAK, LID, 0.78f, 0.7f, 0.6f, 1f, c);
+            if (com.butcher.Seasonal.christmas()) ribbon(c, jx, LID_Y + jy, rz);
             float leak = t >= SlayerTimeline.BEATS[3] ? 0.35f + 0.65f * tl.tension(t) : 0f;
             if (leak > 0f) {
                 // Light through the cracks: slivers along the lid's front edge, flickering.
@@ -422,6 +440,8 @@ public final class SlayerScene {
             float lift = 1.5f * up;
             float tip = 0.07f * up + 0.025f * settle((since - 300) / 500f, 4f) * (since > 300 ? 1f : 0f);
             inked(0f, LID_Y + lift, 0f, 0f, 0f, tip, 6.8f, 0.42f, 3.2f, DARK_OAK, LID, 0.78f, 0.7f, 0.6f, 1f, c);
+            // The ribbon holds: the lid only gets a hand's breadth.
+            if (com.butcher.Seasonal.christmas()) ribbon(c, 0f, LID_Y + lift, tip);
             return;
         }
         thrownLid(c, since);
@@ -546,6 +566,79 @@ public final class SlayerScene {
             int[][] rects = {{uz, v, 7, tall}, {uz, v, 7, tall}, {ux, uz, 8, 7}, {ux, uz, 8, 7}, {ux, v, 8, tall}, {ux, v, 8, tall}};
             ChopScene.box(k[0], HEAP_BASE + k[2] / 2f, k[1], 0f, 0f, 0f, 1f, k[2] / 2f, 0.9f, EARTH, rects, 0.86f, 0.8f, 0.74f, 0f, 1f, c);
         }
+        // Christmas: snow on the heap until the first spadeful takes it off with the top of the earth.
+        if (com.butcher.Seasonal.christmas() && t < SlayerTimeline.BEATS[0]) {
+            for (float[] k : cols) snowOn(c, k[0], HEAP_BASE + k[2], k[1], 0f, 1f, 0.9f);
+        }
+    }
+
+    // ================================================================== Christmas
+
+    static final int[][] WHITE6 = {{0, 0, 4, 4}, {0, 0, 4, 4}, {0, 0, 4, 4}, {0, 0, 4, 4}, {0, 0, 4, 4}, {0, 0, 4, 4}};
+    static final int[][] SNOW6 = {{0, 0, 16, 2}, {0, 0, 16, 2}, {0, 0, 16, 16}, null, {0, 0, 16, 2}, {0, 0, 16, 2}};
+
+    /** Snow lying on a top at {@code y}: a thin white layer of half-size {@code hx, hz}, turned with it by {@code az}. */
+    static void snowOn(ChopScene.Canvas c, float x, float y, float z, float az, float hx, float hz) {
+        String[] tex = six(com.butcher.render.art.ChristmasArt.TEX_SNOW);
+        ChopScene.inkWidth = ink();
+        ChopScene.box(x, y + 0.14f, z, 0f, 0f, az, hx * 1.02f, 0.15f, hz * 1.02f, tex, SNOW6, 1f, 1f, 1f, 0f, 1f, c);
+        ChopScene.inkWidth = 0f;
+        ChopScene.box(x, y + 0.14f, z, 0f, 0f, az, hx, 0.14f, hz, tex, SNOW6, 0.94f, 0.96f, 1f, 0.06f, 1f, c);
+    }
+
+    /**
+     * A holly wreath on a face at depth {@code z} (facing +Z), centred at ({@code x}, {@code y}): a ring of leaves in three
+     * greens, red berries in it, a red bow at its foot. Pixel cells laid on the stone, as the letters are.
+     */
+    static void wreath(ChopScene.Canvas c, float x, float y, float z) {
+        float cell = 0.42f;
+        for (int gy = -5; gy <= 5; gy++) {
+            for (int gx = -5; gx <= 5; gx++) {
+                float d = (float) Math.sqrt((gx + 0.5f) * (gx + 0.5f) + (gy + 0.5f) * (gy + 0.5f));
+                if (d < 2.3f || d > 4.6f) continue;
+                int h = Math.floorMod(gx * 73 + gy * 151 + gx * gy * 7, 23);
+                int col = h < 3 ? 0xD8282E : h < 10 ? 0x1F5A2A : h < 17 ? 0x2E7A38 : 0x46964A;
+                if (d > 4.1f && h % 2 == 0) continue;
+                decal(c, x + gx * cell, y + (gy + 1) * cell, z, cell, 0f, 0f, 0f, -cell, 0f, a(1f) | col);
+            }
+        }
+        // The bow at the bottom: two loops and the knot.
+        String[] bow = {"RR.RR", "RRRRR", ".RrR."};
+        for (int r = 0; r < bow.length; r++) {
+            for (int q = 0; q < bow[r].length(); q++) {
+                char ch = bow[r].charAt(q);
+                if (ch == '.') continue;
+                decal(c, x + (q - 2.5f) * cell, y - (1.8f + r) * cell, z + 0.01f, cell, 0f, 0f, 0f, -cell, 0f,
+                        a(1f) | (ch == 'R' ? 0xC81E26 : 0x8E1018));
+            }
+        }
+    }
+
+    /** A red ribbon round the lid and a bow on top, with the lid at ({@code x}, {@code y}) tipped by {@code az}: a present. */
+    static void ribbon(ChopScene.Canvas c, float x, float y, float az) {
+        float r = 0.84f, g = 0.12f, b = 0.15f;
+        inked(x, y, 0f, 0f, 0f, az, 6.86f, 0.46f, 0.42f, WHITE, WHITE6, r, g, b, 1f, c);
+        inked(x, y, 0f, 0f, 0f, az, 0.42f, 0.46f, 3.26f, WHITE, WHITE6, r, g, b, 1f, c);
+        float top = y + 0.46f;
+        inked(x - 0.7f, top + 0.42f, 0f, 0f, 0f, az + 0.45f, 0.72f, 0.36f, 0.32f, WHITE, WHITE6, r, g, b, 1f, c);
+        inked(x + 0.7f, top + 0.42f, 0f, 0f, 0f, az - 0.45f, 0.72f, 0.36f, 0.32f, WHITE, WHITE6, r, g, b, 1f, c);
+        inked(x, top + 0.3f, 0f, 0f, 0f, az, 0.34f, 0.3f, 0.36f, WHITE, WHITE6, 0.66f, 0.08f, 0.1f, 1f, c);
+    }
+
+    /** A win: the ribbon snaps as the lid goes - the bow flies off turning and the bits of the band scatter. */
+    static void ribbonSnaps(ChopScene.Canvas c, long since, long seed) {
+        if (since > 1100) return;
+        float k = since / 1000f, al = 1f - easeIn(clamp01((since - 700) / 400f));
+        float y = LID_Y + 1.3f + 16f * k - 18f * k * k, x = -9f * k;
+        inked(x, y, 2f * k, 0f, 0f, 5f * k, 0.72f, 0.36f, 0.32f, WHITE, WHITE6, 0.84f, 0.12f, 0.15f, al, c);
+        inked(x + 0.9f * (float) Math.cos(5f * k), y + 0.9f * (float) Math.sin(5f * k), 2f * k, 0f, 0f, 5f * k + 0.9f,
+                0.72f, 0.36f, 0.32f, WHITE, WHITE6, 0.84f, 0.12f, 0.15f, al, c);
+        for (int i = 0; i < 8; i++) {
+            float dx = (rnd(seed, i, 61) - 0.5f) * 22f, dz = (rnd(seed, i, 62) - 0.3f) * 10f, up = 6f + 8f * rnd(seed, i, 63);
+            float by = LID_Y + up * k - 20f * k * k;
+            if (by < 0.2f) continue;
+            inked(dx * k, by, dz * k, 4f * k * i, 0f, 3f * k, 0.5f, 0.12f, 0.3f, WHITE, WHITE6, 0.84f, 0.12f, 0.15f, al, c);
+        }
     }
 
     /** A column of the heap's height now: the dome, less what the blows have dug - each settling over 180 ms. */
@@ -632,6 +725,9 @@ public final class SlayerScene {
         // Dust out of the gap as it drops back, and nothing else.
         SlayerFx.burst(c, x, y, since - 380, 900, 26, h * 0.32f, tl.seed() + 7, new int[]{0x6E655A, 0x4A433C, 0x8A8070}, 0.8f, -h * 0.08f);
         SlayerFx.burst(c, x, y, since - 380, 700, 10, h * 0.5f, tl.seed() + 9, new int[]{0x2A2622}, 0.7f, h * 0.9f);
+        // Christmas: lumps of coal out of the gap, onto the grass in front of the coffin.
+        ChopScene.project(0f, 0f, COFFIN_HZ + 1.6f);
+        Coal.burst(c::fill, x, y, ChopScene.P[1], U, since - 380, tl.seed() + 11, ChopScene.sceneAlpha);
     }
 
     static void graveWin(ChopScene.Canvas c, SlayerTimeline tl, Show show, long t, long since, int w, int h) {
@@ -931,6 +1027,8 @@ public final class SlayerScene {
             SlayerFx.cells(c, gx + (flap ? 0 : 1), gy - 1, 1, 1, a(al * 0.7f) | 0xD8E2E8);
         }
         SlayerFx.burst(c, x, y, since, 800, 14, h * 0.3f, seed + 5, new int[]{0xE8E8E0, 0xC8C8C0}, 0.7f, h * 0.4f);
+        // Christmas: coal drops out of the empty cocoon and falls away below.
+        Coal.burst(c::fill, x, y, h + 8 * U, U, since, seed + 13, ChopScene.sceneAlpha);
     }
 
     static void cocoonWin(ChopScene.Canvas c, SlayerTimeline tl, Show show, long t, long since, int w, int h) {
@@ -973,6 +1071,27 @@ public final class SlayerScene {
                 SlayerFx.pline(c, mx, my, px[n][r], py[n][r], 1, a(al * 0.8f) | col2, true);
             }
         }
+        // Christmas: fairy lights strung along two of its rings, chasing - dimmed as the web turns to brick.
+        if (com.butcher.Seasonal.christmas()) {
+            float lit = (1f - reel) * (1f - 0.8f * state[1]);
+            for (int r : new int[]{rings - 1, rings - 3}) {
+                for (int s = 0; s < spokes; s++) fairyLight(c, px[s][r], py[s][r], s + r, t, lit);
+            }
+        }
+    }
+
+    static final int[] FAIRY = {0xE8302A, 0x2FBF4F, 0x3A6BEA, 0xF5C531};
+
+    /** One bulb of the fairy lights: a socket, a coloured 2 x 3 glass with a bright corner, and a glow while it is lit. */
+    static void fairyLight(ChopScene.Canvas c, float x, float y, int k, long t, float alpha) {
+        if (alpha <= 0.02f) return;
+        int gx = SlayerFx.g(x), gy = SlayerFx.g(y);
+        int col = FAIRY[Math.floorMod(k, FAIRY.length)];
+        boolean on = Math.floorMod(k + t / 420, 4) != 0;
+        if (on) SlayerFx.cells(c, gx - 2, gy - 1, 6, 7, a(0.22f * alpha) | col);
+        SlayerFx.cells(c, gx - 1, gy, 2, 1, a(alpha) | 0x2B2B30);
+        SlayerFx.cells(c, gx - 1, gy + 1, 2, 3, a(alpha) | (on ? col : ChopScene.mix(col, 0x000000, 0.5f)));
+        if (on) SlayerFx.cells(c, gx - 1, gy + 1, 1, 1, a(alpha) | ChopScene.mix(col, 0xFFFFFF, 0.5f));
     }
 
     static void cornerWeb(ChopScene.Canvas c, float cx, float cy, double a0, double a1, float radius, long seed, float alpha, long t,
@@ -1177,6 +1296,30 @@ public final class SlayerScene {
                 if (tl.priceSource() != null) c.text(tl.priceSource(), x, below + 46f * ts, 0.75f * ts, ChopScene.alpha(la * 0.7f) | 0x9A9A9A);
             }
         }
+    }
+
+    /** What {@link Polish#showcase} needs of this timeline and this screen's words, at {@code t}. */
+    static Polish.Reveal reveal(SlayerTimeline tl, Show show, long t) {
+        Polish.Reveal r = new Polish.Reveal();
+        r.t = t;
+        r.arrive = tl.arrive();
+        r.countStart = tl.countStart();
+        r.countMs = SlayerTimeline.COUNT_MS;
+        r.price = tl.price();
+        r.priceSource = tl.priceSource();
+        r.seed = tl.seed();
+        r.rise = tl.rise(t);
+        r.intensity = tl.intensity();
+        r.fadeOut = tl.fadeOut(t);
+        r.bannerAlpha = tl.bannerAlpha(t);
+        r.nameAlpha = tl.nameAlpha(t);
+        r.lineAlpha = tl.lineAlpha(t);
+        r.letters = tl.letters(t);
+        r.nameColour = tl.drop().colour;
+        r.line = show.line;
+        r.banner = show.banner;
+        r.bannerColour = show.bannerColour;
+        return r;
     }
 
     /**

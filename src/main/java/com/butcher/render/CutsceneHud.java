@@ -50,6 +50,11 @@ public final class CutsceneHud {
         int w = g.guiWidth(), h = g.guiHeight();
         if (s.width != w || s.height != h) s.init(w, h);
         // No mouse: the cutscenes do not use it, and the game has it.
-        s.extractRenderState(g, -1, -1, delta.getGameTimeDeltaPartialTick(true));
+        boolean mini = MiniCutscene.begin(g);
+        try {
+            s.extractRenderState(g, -1, -1, delta.getGameTimeDeltaPartialTick(true));
+        } finally {
+            if (mini) MiniCutscene.end(g);
+        }
     }
 }

@@ -64,7 +64,7 @@ public final class LavaDetectTest {
         List<String> opened = new ArrayList<>();
         LavaWatcher w = new LavaWatcher(new DecisionLog(), new LavaWatcher.Listener() {
             public void kill(Creature c, String why) { opened.add("kill " + c); }
-            public void resolve(Drop d, String line) { opened.add("resolve " + d); }
+            public void resolve(Creature c, Drop d, String line) { opened.add("resolve " + d); }
             public void killKnown(Creature c, Drop d, String line) { opened.add("known " + c + " " + d); }
         });
         long t = 1_000_000;
@@ -75,6 +75,15 @@ public final class LavaDetectTest {
         // A named share is a kill by itself (SkyMaxx): each opens, and the Flash I resolves the second.
         check("a loot-shared Thunder opens on its share line; its Flash I resolves it (" + opened + ")",
                 opened.equals(List.of("kill THUNDER", "resolve BUST", "kill THUNDER", "resolve FLASH")));
+        // A double (0.4.11): a Jawbus and a Thunder both waiting. The Vial is the Jawbus's though the Thunder died last -
+        // one waiting slot let the Thunder's kill overwrite the Jawbus's, and the Vial was refused, a lost win.
+        opened.clear();
+        w.onChatLine("LOOT SHARE You received a Lord Jawbus Shard for assisting Player_3!", t + 30_000);
+        w.onChatLine("LOOT SHARE You received a Thunder Shard for assisting Player_3!", t + 30_500);
+        w.onChatLine("RARE DROP! Radioactive Vial (+300  Magic Find)", t + 31_000);
+        w.afterTick(t + 36_000);
+        check("a double's Vial goes to its Jawbus, the Thunder busts (" + opened + ")",
+                opened.equals(List.of("kill JAWBUS", "kill THUNDER", "resolve VIAL", "resolve BUST")));
         // The other way round: the drop first, the share line just after.
         opened.clear();
         w.onChatLine("RARE DROP! Enchanted Book (Flash I) (+436  Magic Find)", t + 60_000);

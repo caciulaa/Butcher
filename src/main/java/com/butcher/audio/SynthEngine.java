@@ -54,6 +54,11 @@ public final class SynthEngine {
     public static final int BLOCK = 512;
     /** Line buffer, in bytes. Four blocks' worth of slack against a scheduling hiccup. */
     private static final int LINE_BUFFER = 32768;
+    /**
+     * How long a cue started now waits behind what is already in the line: the line is kept full (each write blocks
+     * until there is room), so 32768 bytes of 16-bit stereo at 44.1 kHz - about 186 ms - are always queued ahead.
+     */
+    public static final long LATENCY_MS = Math.round(LINE_BUFFER / 4.0 / SAMPLE_RATE * 1000.0);
     /** Past this many voices the oldest is dropped, so a runaway cue cannot starve the thread. */
     private static final int MAX_VOICES = 96;
     /** Queued-but-not-yet-started voices. A cap, so a stuck audio thread cannot eat memory. */

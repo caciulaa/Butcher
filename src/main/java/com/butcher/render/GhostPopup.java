@@ -79,12 +79,15 @@ public final class GhostPopup {
             return;
         }
         long t = elapsed();
-        sounds(t);
+        // Heard on its frame (ButcherAudio.LEAD_MS ahead).
+        sounds(com.butcher.audio.ButcherAudio.ahead(t, speed));
         int w = g.guiWidth(), h = g.guiHeight();
         int cx = w / 2, mistY = h - LIFT;
         float fade = t < FADE ? 1f : 1f - (t - FADE) / (float) (END - FADE);
         int alpha = Math.round(255 * Math.max(0f, Math.min(1f, fade)));
         if (alpha < 6) return;
+        // Christmas: a flurry round the strip - a pop-up has no background of its own.
+        SnowLayer.around(g, "ghost", cx - 80, mistY - 96, 160, 98, t, alpha / 255f);
         mist(g, cx, mistY, t, alpha);
         if (t >= RISE && t < BURST) ghost(g, cx, mistY, t, alpha);
         if (t >= BURST) wisps(g, cx, mistY, t, alpha);
@@ -160,6 +163,32 @@ public final class GhostPopup {
                 px(g, at[0] + c * P, y, ch == 'd' ? 0x1E3A30 : 0xBFF2DC, a);
             }
         }
+        // Christmas: a red scarf round its neck - solid on the see-through Ghost, the loose end flapping.
+        if (com.butcher.Seasonal.christmas()) scarf(g, at[0], at[1], mistY, t, Math.round(alpha * Math.min(1f, (t - RISE) / 250f)), 0f, 0f);
+    }
+
+    /** The scarf: a band round the neck (row 8) and the end hanging off the right, white stripes across it. */
+    private static final String[] SCARF = {
+            ".RRRRRR.",
+            "......RR",
+            ".......W",
+            ".......R",
+            ".......W",
+    };
+
+    private static void scarf(GuiGraphicsExtractor g, int x0, int y0, int mistY, long t, int alpha, float dx, float dy) {
+        for (int r = 0; r < SCARF.length; r++) {
+            // The end flaps: lower rows swing a square out and back.
+            int swing = r >= 2 ? Math.round((float) Math.sin(t / 140.0 + r * 0.9) * 0.7f + 0.3f) : 0;
+            for (int c = 0; c < SCARF[r].length(); c++) {
+                char ch = SCARF[r].charAt(c);
+                if (ch == '.') continue;
+                int x = Math.round((x0 + (c + swing) * P + dx) / P) * P, y = Math.round((y0 + (8 + r) * P + dy) / P) * P;
+                if (y + P > mistY + P) continue;
+                int col = ch == 'W' ? 0xF2F2F2 : (c == 2 || c == 5) && r == 0 ? 0x9E1A20 : 0xD42A2E;
+                px(g, x, y, col, alpha);
+            }
+        }
     }
 
     private static boolean inGhost(int r, int c) {
@@ -196,6 +225,8 @@ public final class GhostPopup {
                 px(g, Math.round(x / P) * P, Math.round(y / P) * P, col, Math.round(alpha * 0.7f * (1f - s / 0.9f)));
             }
         }
+        // Christmas: the scarf, left behind, blown up and away.
+        if (com.butcher.Seasonal.christmas()) scarf(g, at[0], at[1], Integer.MAX_VALUE / 2, t, Math.round(alpha * (1f - s / 0.9f)), 40f * s, -30f * s + 12f * s * s);
         // A last crackle of the charge where it was.
         if (s < 0.25f) {
             for (int i = 0; i < 10; i++) {
@@ -252,6 +283,8 @@ public final class GhostPopup {
             orb(g, cx, cy, size, alpha);
             return;
         }
+        // A slab a texel thick that sways and turns (SolidItems); the flat icon only if the texture could not be read.
+        if (SolidItems.draw(g, tex.toString(), cx, cy, size, alpha / 255f, false)) return;
         float s = size / 16f, ink = Math.max(1.5f, size / 16f);
         int x = Math.round(cx - size / 2f), y = Math.round(cy - size / 2f);
         Matrix3x2fStack pose = g.pose();

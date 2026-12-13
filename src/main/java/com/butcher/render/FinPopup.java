@@ -29,7 +29,7 @@ import org.joml.Matrix3x2fStack;
  * yanked up empty and dangles, a few bubbles come up. About 1.6 s; no text.
  *
  * <b>The pets' price is George's</b> (the user, 0.2.59): what the pet sells to George for, fixed -
- * {@link #GEORGE_LEGENDARY} and {@link #GEORGE_EPIC} - not the auction house.
+ * {@link #GEORGE_COMMON}, {@link #GEORGE_EPIC} and {@link #GEORGE_LEGENDARY} - not the auction house.
  *
  * Not a cutscene: it does not count as one, so the HUD, chat and game sounds are left alone.
  * Drawn after the HUD by {@link ButcherClient#drawOwnHud}.
@@ -42,8 +42,8 @@ public final class FinPopup {
     /** The bust: the fin ducks from here, and it is all over sooner. */
     static final long DUCK = CHOP - 150, BUST_FADE = 1350, BUST_END = 1650;
 
-    /** What George pays for the Megalodon pet (the user, 2026-10-02). */
-    public static final long GEORGE_LEGENDARY = 2_500_000, GEORGE_EPIC = 500_000;
+    /** What George pays for the Megalodon pet, by rarity (SkyBlock 0.28's table: 100k common ... 1M epic, 2.5M legendary). */
+    public static final long GEORGE_LEGENDARY = 2_500_000, GEORGE_EPIC = 1_000_000, GEORGE_COMMON = 100_000;
 
     /** GUI pixels per art pixel. */
     private static final int P = 2;
@@ -111,7 +111,8 @@ public final class FinPopup {
             return;
         }
         long t = elapsed();
-        sounds(t);
+        // Heard on its frame (ButcherAudio.LEAD_MS ahead).
+        sounds(com.butcher.audio.ButcherAudio.ahead(t, speed));
         int w = g.guiWidth(), h = g.guiHeight();
         int cx = w / 2;
         // Above the hotbar, the bars over it and some air.
@@ -120,6 +121,8 @@ public final class FinPopup {
         float fade = t < fadeAt ? 1f : 1f - (t - fadeAt) / (float) (end - fadeAt);
         int alpha = Math.round(255 * Math.max(0f, Math.min(1f, fade)));
         if (alpha < 6) return;
+        // Christmas: a flurry round the strip - a pop-up has no background of its own.
+        SnowLayer.around(g, "fin", cx - 80, waterY - 96, 160, 98, t, alpha / 255f);
         if (bust) {
             water(g, cx, waterY, t, alpha);
             if (t < CHOP) fin(g, cx, waterY, t, alpha);
@@ -148,6 +151,22 @@ public final class FinPopup {
             int top = crest ? 0xBFEAFF : 0x5FB8E8;
             px(g, cx + i * P - P / 2, y, top, alpha);
             px(g, cx + i * P - P / 2, y + P, 0x2A78B8, alpha);
+        }
+        if (com.butcher.Seasonal.christmas()) floes(g, cx, y, half, t, alpha);
+    }
+
+    /** Christmas: three ice floes drifting along the strip, a lit top and a shaded edge in the water. */
+    private static void floes(GuiGraphicsExtractor g, int cx, int y, int half, long t, int alpha) {
+        int[] width = {3, 2, 4};
+        for (int k = 0; k < width.length; k++) {
+            int span = 2 * half + 1 - width[k];
+            if (span <= 0) continue;
+            int at = -half + Math.floorMod(k * 11 + (int) (t / (380 + 90 * k)), span);
+            for (int j = 0; j < width[k]; j++) {
+                int x = cx + (at + j) * P - P / 2;
+                px(g, x, y, j == width[k] - 1 ? 0xC8E4F4 : 0xF2FAFF, alpha);
+                if (j > 0 && j < width[k] - 1 || width[k] == 2 && j == 0) px(g, x, y - P, 0xFFFFFF, alpha);
+            }
         }
     }
 
@@ -180,7 +199,18 @@ public final class FinPopup {
         int wobble = Math.round((float) Math.sin(t / 55.0) * (t < CHOP - 60 ? 1 : 0)) * P;
         int left = cx - 4 * P + wobble + shift, top = waterY - FIN.length * P + sink;
         sprite(g, FIN, left, top, waterY, alpha, 0, FIN[0].length());
+        // Christmas: a Santa hat on its tip, going under with it.
+        if (com.butcher.Seasonal.christmas()) sprite(g, HAT, left, top - (HAT.length - 2) * P, waterY, alpha, 0, HAT[0].length());
     }
+
+    /** The fin's Santa hat: its brim on the tip (column 3 of the fin), the bobble trailing back. */
+    private static final String[] HAT = {
+            "W.....",
+            "rr....",
+            "rrr...",
+            ".rrrR.",
+            ".WWWWW",
+    };
 
     /** A fishing hook: a J with its barb, the eye on top where the line ties on (column 4). */
     private static final String[] HOOK = {
@@ -322,6 +352,8 @@ public final class FinPopup {
 
     /** The tooth's own 16 px icon, blown up and outlined - the game's ghast tear, adopted. */
     private static void icon(GuiGraphicsExtractor g, float cx, float cy, float size, int alpha) {
+        // A slab a texel thick that sways and turns (SolidItems); the flat icon only if the texture could not be read.
+        if (SolidItems.draw(g, "minecraft:textures/item/ghast_tear.png", cx, cy, size, alpha / 255f, false)) return;
         Identifier tex = Identifier.withDefaultNamespace("textures/item/ghast_tear.png");
         float s = size / 16f, ink = Math.max(1.5f, size / 16f);
         int x = Math.round(cx - size / 2f), y = Math.round(cy - size / 2f);
@@ -385,6 +417,9 @@ public final class FinPopup {
             case '+' -> 0x9DB2C2;   // the fin's lit edge
             case '#' -> 0x55687A;   // the fin, or the hook's steel
             case 'o' -> 0xB0BCC6;   // the hook's eye
+            case 'r' -> 0xD42A2E;   // the Santa hat
+            case 'R' -> 0x9E1A20;
+            case 'W' -> 0xF2F2F2;
 
             default -> 0xFF00FF;
         };
@@ -425,7 +460,11 @@ public final class FinPopup {
     /** George's fixed price for the pet; the bazaar's instant sell for the tooth, if it came. */
     private static void fixPrice() {
         if (drop.pet()) {
-            price = drop == Drop.MEGALODON_LEGENDARY ? GEORGE_LEGENDARY : GEORGE_EPIC;
+            price = switch (drop) {
+                case MEGALODON_LEGENDARY -> GEORGE_LEGENDARY;
+                case MEGALODON_EPIC -> GEORGE_EPIC;
+                default -> GEORGE_COMMON;
+            };
             return;
         }
         if (ButcherClient.config != null && !ButcherClient.config.livePrices) return;

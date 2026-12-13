@@ -15,7 +15,6 @@ import com.butcher.render.model.PlayerHeadMesh;
 import com.butcher.render.model.ScathaModels;
 import com.butcher.render.scene.CutsceneScene;
 import com.butcher.render.scene.ScathaBody;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -53,23 +52,31 @@ import java.util.Random;
  * There is no input of any kind: the whole thing plays itself.
  */
 public class ScopeMinigameScreen extends Screen {
-    private enum Phase { INTRO, READY, RAISE, FALL, IMPACT, REVEAL, FLASH_OUT, FADE_OUT, DONE }
+    private enum Phase { INTRO, READY, RAISE, FALL, IMPACT, REVEAL, FADE_OUT, DONE }
 
     // ---- timings (ms) at the reference speed ----
     // Every one of these is multiplied by the same factor at construction time, so
     // the "Cleaver Cutscene Speed" slider stretches or squeezes the whole thing
     // evenly instead of changing which parts feel fast. See BASE_TOTAL_MS below.
-    // Long enough for the opening to be staged - fade up, outcrops in, Scatha on -
-    // rather than everything landing at once.
-    private static final long INTRO_MS      = 1100;
-    private static final long READY_MS      = 420;
+    // The dim fades up and the Scatha slides on, then the blade goes up at once. Was 1100 and 420: with the slider's
+    // default stretch that was 1.7 s before the cleaver moved, and the first strike came at 2.3 s (the user, 2026-11-13:
+    // it took too long).
+    private static final long INTRO_MS      = 520;
+    private static final long READY_MS      = 80;
     private static final long RAISE_MS      = 300;
     // Down fast, stay down a little, back up fast (the user, 2026-10-02 - the old hang-then-whip
     // over 170 ms and a 420 ms rest read as robotic).
     private static final long FALL_MS       = 95;
     private static final long IMPACT_MS     = 300;
-    /** Pet payoff: head lifts, spins, shrinks away. Short and punchy - the totem takes over right after. */
+    /**
+     * The pet's head knocked up out of the last cut to the middle (half of this), its card coming in at 78%. Then it
+     * holds ({@link #PET_HOLD_MS}) and bursts into a firework where it hangs ({@link #PET_BURST_MS}).
+     */
     private static final long PET_REVEAL_MS = 1500;
+    /** The pet's firework, from the burst until the screen has handed back to the game. */
+    private static final long PET_BURST_MS = 1000;
+    /** The reveal chime, this long after the hit that knocks the pet's head loose. */
+    private static final long PET_CHIME_MS = 60;
     /**
      * How long the pet's head holds in the middle with its card (name, rarity, price, count) before it shrinks away.
      * Not part of BASE_TOTAL_MS, so the speed setting means what it did. The Scatha pet had no words at all (the review, T1).
@@ -81,8 +88,6 @@ public class ScopeMinigameScreen extends Screen {
     private int petNth, petKills;
     /** Same move for a gemstone or Dwarven O's, but held longer - nothing follows it, so this IS the payoff. */
     private static final long DROP_REVEAL_MS = 2600;
-    /** White blink between the head vanishing and the screen handing back to the game. */
-    private static final long FLASH_MS      = 150;
     private static final long FADE_OUT_MS   = 400;
     /** Sparks are done well before the cleaver lifts - they're struck, not lingering. */
     private static final long SPARK_MS      = 260;
@@ -92,18 +97,17 @@ public class ScopeMinigameScreen extends Screen {
     private static final long RESOLVE_DEADLINE_MS = 2600;
 
     /**
-     * What a full five-cut pet run adds up to at the reference speed, and therefore
-     * what the config's scopeDurationMs is measured against. A run that ends in fewer
-     * cuts is shorter by the chops it didn't take - the slider sets the pace, not a
-     * stopwatch every run has to hit.
+     * What the config's scopeDurationMs ("Full run") is measured against: the slider sets the pace, not a stopwatch every
+     * run has to hit. A fixed number - what a five-cut pet run added up to when the default (7600) was set - so that
+     * retiming one phase does not rescale every other: computed from the phases, cutting the intro would have slowed
+     * every swing.
      */
-    public static final long BASE_TOTAL_MS =
-            INTRO_MS + READY_MS + 5 * (RAISE_MS + FALL_MS + IMPACT_MS) + PET_REVEAL_MS + FLASH_MS;
+    public static final long BASE_TOTAL_MS = 6645;
     /** Guard rails on the scale factor, so a hand-edited config can't stall or skip the cutscene. */
     private static final float MIN_SPEED_SCALE = 0.35f, MAX_SPEED_SCALE = 3.5f;
 
     /** How tall the flying head gets at the top of its arc, as a fraction of screen height. */
-    private static final float HEAD_REVEAL_FRAC = 0.34f;
+    private static final float HEAD_REVEAL_FRAC = 0.28f;
     /** Same, for a gemstone pile or a Dwarven O's block - a little smaller, since neither is the prize. */
     private static final float ITEM_REVEAL_FRAC = 0.28f;
     /** Full turns the head makes on its way out. */
@@ -157,7 +161,7 @@ public class ScopeMinigameScreen extends Screen {
 
     // Every phase length, already scaled by the menu's speed setting.
     private final long introMs, readyMs, raiseMs, fallMs, impactMs;
-    private final long petRevealMs, dropRevealMs, flashMs, fadeOutMs, sparkMs, cleaverExitMs;
+    private final long petBurstMs, dropRevealMs, fadeOutMs, sparkMs, cleaverExitMs;
 
     private Phase phase = Phase.INTRO;
     private long phaseStart = System.currentTimeMillis();
@@ -167,7 +171,12 @@ public class ScopeMinigameScreen extends Screen {
     /** Where the last cut landed, so the cleaver can lift out of it rather than blinking away. */
     private int lastCutPart = 0;
     private long revealStart = 0;
-    private boolean payoffFired = false;
+    /** The pet's head's turn in the scene at the hit, so its spin starts from where it was facing. */
+    private float petFromYaw;
+    /** The pet's head's size and place on screen at the hit, so it grows and flies from there. Size -1 until drawn. */
+    private float petFromSize = -1f, petFromX, petFromY;
+    /** The pet's fanfare has gone to the audio line (a lead before its burst). */
+    private boolean burstHeard;
     private boolean active = true;
 
     /**
@@ -202,10 +211,9 @@ public class ScopeMinigameScreen extends Screen {
         this.raiseMs = scaled(RAISE_MS, scale);
         this.fallMs = scaled(FALL_MS, scale);
         this.impactMs = scaled(IMPACT_MS, scale);
-        this.petRevealMs = scaled(PET_REVEAL_MS, scale) + PET_HOLD_MS;
         this.petBaseMs = scaled(PET_REVEAL_MS, scale);
+        this.petBurstMs = scaled(PET_BURST_MS, scale);
         this.dropRevealMs = scaled(DROP_REVEAL_MS, scale);
-        this.flashMs = scaled(FLASH_MS, scale);
         this.fadeOutMs = scaled(FADE_OUT_MS, scale);
         this.sparkMs = scaled(SPARK_MS, scale);
         this.cleaverExitMs = scaled(CLEAVER_EXIT_MS, scale);
@@ -248,7 +256,7 @@ public class ScopeMinigameScreen extends Screen {
             petPriceId = "PET_SCATHA" + (r.equals("unknown") ? "" : "?Rarity=" + r.toUpperCase(java.util.Locale.ROOT));
             com.butcher.market.LivePrice.request(petPriceId);
             com.butcher.config.ButcherStats st = com.butcher.config.ButcherStats.get();
-            petNth = st.petsRare + st.petsEpic + st.petsLegendary + 1;
+            petNth = st.pets() + 1;
             petKills = st.dryStreak + 1;
         }
 
@@ -270,6 +278,9 @@ public class ScopeMinigameScreen extends Screen {
             this.chops = 5;
             this.escapes = true;
         }
+        // The first swing always lands, whatever the drop - it may come before the drop is known (see RAISE) - so a run
+        // that would have ducked its only swing takes one cut and ducks the second.
+        if (escapes && chops == 1) this.chops = 2;
         // Which way it ducks. Either reads fine; picking at random stops the miss
         // looking like a scripted beat once you have seen a few.
         this.dodgeUp = rng.nextBoolean();
@@ -393,17 +404,55 @@ public class ScopeMinigameScreen extends Screen {
         switch (phase) {
             case INTRO -> { if (since >= introMs) enter(Phase.READY, now); }
             case READY -> {
-                // The cleaver doesn't start until the drop is known, since the number
-                // of cuts comes straight out of it. In practice the watcher has
-                // answered long before the intro finishes; the deadline is only here
-                // so a missed answer can't leave the screen hanging forever.
-                if (!resolved && now - openedAt < RESOLVE_DEADLINE_MS) break;
-                if (!resolved) resolve(DropResult.gemstone());
+                // The cleaver starts whether or not the drop is known: the first swing always lands, so nothing about it
+                // depends on the drop. The next swing waits for it at the top (RAISE).
                 if (since >= readyMs) enter(Phase.RAISE, now);
             }
             case RAISE -> {
-                if (since >= raiseFor(chopIndex())) {
-                    ButcherAudio.onSwing(fallFor(chopIndex()), partsRemoved);
+                // A missed answer cannot leave the blade up forever: past the deadline it is a gemstone, as it always was.
+                if (!resolved && now - openedAt >= RESOLVE_DEADLINE_MS) resolve(DropResult.gemstone());
+                long raise = raiseFor(chopIndex()), fall = fallFor(chopIndex());
+                // Every swing after the first may be the last or a miss, so it waits at the top, trembling, until the run's
+                // course is decided (decided()). The wait ends no sooner than the kill window would have closed, for every
+                // outcome: a pet known at once never waits less than a gemstone, inferred only when the window closes.
+                if (partsRemoved > 0 && !decided(now)) {
+                    raiseHold = Math.max(raiseHold, since + ButcherAudio.LEAD_MS - raise);
+                    break;
+                }
+                // Decided, and the run is over: the Scatha bolts before the blow, the blade still up. A lead first, so the
+                // chime that says what it gave is heard as the drop shows.
+                if (partsRemoved > 0 && partsRemoved >= chops) {
+                    if (endsAt == 0) {
+                        endsAt = now + ButcherAudio.LEAD_MS;
+                        chimeSent = true;
+                        ButcherAudio.onReveal(null);
+                    }
+                    raiseHold = Math.max(raiseHold, since + ButcherAudio.LEAD_MS - raise);
+                    if (now < endsAt) break;
+                    endedRaised = true;
+                    trembleFrom = phaseStart;
+                    escapeAt = now;
+                    countDrop();
+                    enter(Phase.REVEAL, now);
+                    revealStart = now;
+                    break;
+                }
+                // Heard on their frames: the line plays ButcherAudio.LEAD_MS behind, and the fall (68-135 ms) is shorter
+                // than that, so the whoosh goes out a lead before the fall starts and the hit - or the miss - a lead
+                // before the blade lands, both while the blade is still going up (or held). A raise shorter than the lead
+                // sends them at its end, the hit held back to its moment.
+                long top = raise + raiseHold;
+                if (!swingHeard && since >= top - ButcherAudio.LEAD_MS) {
+                    swingHeard = true;
+                    ButcherAudio.onSwing(fall, partsRemoved);
+                }
+                if (!landHeard && since >= Math.min(top, top + fall - ButcherAudio.LEAD_MS)) {
+                    landHeard = true;
+                    queueLanding(Math.max(0, top + fall - ButcherAudio.LEAD_MS - since));
+                }
+                if (since >= top) {
+                    swingHeard = landHeard = false;
+                    raiseHold = 0;
                     enter(Phase.FALL, now);
                 }
             }
@@ -417,9 +466,12 @@ public class ScopeMinigameScreen extends Screen {
                     escapeAt = now;
                     missedSwing = true;
                     lastImpactAt = now;
-                    ButcherAudio.onMiss();
+                    // Its sound was scheduled at the start of the fall, to be heard now.
                     if (!test) com.butcher.config.ButcherStats.get().onMiss();
                     decisionsNoteMiss();
+                    // Its drop counts too - until 0.4.17 a ducked run never reached the stats, so its gemstones, the dry
+                    // streak and the Ledger all missed it.
+                    countDrop();
                     enter(Phase.REVEAL, now);
                     revealStart = now;
                     break;
@@ -433,8 +485,17 @@ public class ScopeMinigameScreen extends Screen {
                     lastCutPart = partsRemoved;
                     partsRemoved++;
                     lastImpactAt = now;      // sets the body thrashing; see thrash(now)
-                    ButcherAudio.onImpact(partsRemoved - 1, chops);
+                    // Its sound was scheduled at the start of the fall, to be heard now.
                     if (!test) com.butcher.config.ButcherStats.get().onChop();
+                    if (reachesHead && partsRemoved >= chops) {
+                        // The pet: this hit knocks the head loose, so its reveal starts here, on the blow - not after
+                        // the hold, as a second animation starting from rest (the user, 2026-11-13).
+                        revealStart = now;
+                        petFromYaw = cameraYaw(now) + ScathaBody.poses(PARTS, CutsceneScene.pitch(),
+                                (now - openedAt) / 1000f, thrash(now))[PARTS - 1].yaw();
+                        countDrop();
+                    }
+                    // The last cut's reveal chime went out with its hit (queueLanding).
                     enter(Phase.IMPACT, now);
                 }
             }
@@ -446,54 +507,72 @@ public class ScopeMinigameScreen extends Screen {
                 // is over and the reveal is what everyone is here for - so holding the
                 // full length just froze the cleaver and the head in place for half a
                 // second before anything moved again.
-                long hold = partsRemoved >= chops
-                        ? (long) (impactFor(chopIndex()) * FINAL_HOLD) : impactFor(chopIndex());
+                // Not decided yet (the first cut, before the kill window has closed): it can't be the last.
+                boolean over = decided(now) && partsRemoved >= chops;
+                long hold = over ? (long) (impactFor(chopIndex()) * FINAL_HOLD) : impactFor(chopIndex());
                 if (since >= hold) {
                     flyingPart = -1;
-                    if (partsRemoved >= chops) {
+                    if (over && !reachesHead) {
                         // Whatever is left of it bolts, drop and all. A Scatha that
                         // simply stops existing when the last cut lands looks like the
                         // animation ran out; one that leaves has been somewhere.
                         escapeAt = now;
                     }
-                    if (partsRemoved < chops) {
-                        // The drone that fills the gap, sized to the wind-up and fall
-                        // that are about to happen, so it resolves exactly on the blade.
-                        ButcherAudio.onBuild(partsRemoved, chops,
-                                raiseFor(partsRemoved) + fallFor(partsRemoved));
+                    if (!over) {
+                        // The drone that fills the gap, sized to the wind-up, any wait at the top and the fall, so it
+                        // resolves exactly on the blade as it is heard (the line's lead taken off). The wait is the same
+                        // for every outcome (decided()), so the drone is too.
+                        long raise = raiseFor(partsRemoved);
+                        long wait = decided(now) ? 0 : Math.max(0, decideAt() + ButcherAudio.LEAD_MS - (now + raise));
+                        ButcherAudio.onBuild(partsRemoved, MAX_CUTS,
+                                Math.max(100, raise + wait + fallFor(partsRemoved) - ButcherAudio.LEAD_MS));
                         enter(Phase.RAISE, now);
                     }
                     else {
-                        // Deliberately here and not a moment earlier: the chime says how
-                        // good the drop was, so playing it before the reveal would hand
-                        // the answer over exactly the way a chat line would.
-                        ButcherAudio.onReveal(reachesHead && result != null ? result.rarity : null);
+                        // The chime says how good the drop was: it was scheduled at the last cut to be heard
+                        // now, as the drop shows - not a moment earlier, or it would hand the answer over. A first cut
+                        // that landed before the run was decided had none queued (a slow "Full run"): it goes now.
+                        if (!chimeSent && !missedSwing) {
+                            chimeSent = true;
+                            ButcherAudio.onReveal(reachesHead && result != null ? result.rarity : null);
+                        }
                         countDrop();
                         enter(Phase.REVEAL, now);
-                        revealStart = now;
+                        if (revealStart == 0) revealStart = now;
                     }
                 }
             }
             case REVEAL -> {
-                if (since >= revealLengthMs()) {
-                    if (reachesHead) {
-                        // Fired as the head disappears, a beat BEFORE this screen closes,
-                        // so the real pet is already rising by the time the player sees
-                        // the world again - the drawing turning into the item.
-                        firePetPayoff();
-                        enter(Phase.FLASH_OUT, now);
-                    } else {
-                        enter(Phase.FADE_OUT, now);
-                    }
+                // The pet's fanfare - vanilla's advancement sting - goes out a lead early, to be heard as its head bursts.
+                if (reachesHead && !burstHeard && now - revealStart >= petBurstAt() - ButcherAudio.LEAD_MS) {
+                    burstHeard = true;
+                    if (ButcherClient.config == null || ButcherClient.config.petFanfare) ButcherAudio.onPetFanfare();
                 }
+                // Timed from the reveal's own start: a pet's began on its hit, before this phase did.
+                if (now - revealStart >= revealLengthMs()) enter(Phase.FADE_OUT, now);
             }
-            case FLASH_OUT -> { if (since >= flashMs) { phase = Phase.DONE; close(); } }
-            case FADE_OUT -> { if (since >= fadeOutMs) { phase = Phase.DONE; close(); } }
+            case FADE_OUT -> { if (since >= fadeLength()) { phase = Phase.DONE; close(); } }
             default -> { }
         }
     }
 
-    private long revealLengthMs() { return reachesHead ? petRevealMs : dropRevealMs; }
+    private long revealLengthMs() { return reachesHead ? petBurstAt() : dropRevealMs; }
+
+    /** How long the screen takes to hand back: the pet's firework falls through it. */
+    private long fadeLength() { return reachesHead ? petBurstMs : fadeOutMs; }
+
+    /** The pet's beats, from its hit (revealStart): at the middle, its card in, its burst. */
+    private long petLaunchMs() { return Math.max(1L, petBaseMs / 2); }
+    private long petCardAt() { return (long) (petBaseMs * 0.78f); }
+    private long petBurstAt() { return petCardAt() + PET_HOLD_MS; }
+
+    /** The head ends in a firework (the menu's "Firework"), or just shrinks away. */
+    private static boolean fireworkOn() {
+        return ButcherClient.config == null || ButcherClient.config.petDropFirework;
+    }
+
+    /** The reveal is on screen: from the reveal phase, or for a pet from the hit that knocked its head loose. */
+    private boolean revealOn() { return revealing() || (reachesHead && revealStart > 0); }
 
     /** The screen's edges: crystals in the Crystal Hollows' colours (the user's "variant A", 2026-10-02). */
     private final com.butcher.render.CrystalVeins veins = new com.butcher.render.CrystalVeins(openedAt);
@@ -509,14 +588,14 @@ public class ScopeMinigameScreen extends Screen {
         float growth = 0.08f;
         if (partsRemoved > 0 && chops > 0) {
             float settle = ease(Math.min(1f, (now - lastImpactAt) / 220f));
-            growth = 0.08f + 0.92f * Math.min(1f, (partsRemoved - 1 + (missedSwing ? 1f : settle)) / chops);
+            growth = 0.08f + 0.92f * Math.min(1f, (partsRemoved - 1 + (missedSwing ? 1f : settle)) / MAX_CUTS);
         }
         com.butcher.render.CrystalVeins.End end = com.butcher.render.CrystalVeins.End.NONE;
         float endT = 0f;
         if (missedSwing && escapeAt >= 0) {
             end = com.butcher.render.CrystalVeins.End.SINK;
             endT = Math.min(1f, (now - escapeAt) / 900f);
-        } else if (revealing() && revealStart > 0) {
+        } else if (revealOn() && revealStart > 0) {
             end = reachesHead ? com.butcher.render.CrystalVeins.End.FLARE : com.butcher.render.CrystalVeins.End.SHATTER;
             endT = Math.min(1f, (now - revealStart) / (reachesHead ? 1600f : 1000f));
         }
@@ -540,10 +619,62 @@ public class ScopeMinigameScreen extends Screen {
     }
 
     private void enter(Phase p, long now) { phase = p; phaseStart = now; }
+
+    /** This swing's whoosh and its landing have gone to the audio line (a lead ahead - see RAISE). */
+    private boolean swingHeard, landHeard;
+    /** How long this raise has waited at the top for the run to be decided, plus the lead its sounds need. */
+    private long raiseHold;
+    /** A run decided at the top of a raise to be over: when it ends (a lead after its chime). 0 until then. */
+    private long endsAt;
+    /** The run ended with the blade up (the Scatha bolted before the blow), so it leaves from there. */
+    private boolean endedRaised;
+    /** Where that raise's tremble was timed from, so it carries on unbroken into the exit. */
+    private long trembleFrom;
+
+    /** The kill window as the drop watcher has it, and a little more, from the kill (this screen opened on it). */
+    private static final long DECIDE_SLACK_MS = 100;
+
+    /**
+     * Whether the run's course - the next cut the last, or a miss - may follow the drop yet: it is known, and the kill
+     * window has closed. A pet or Dwarven O's is known almost at once and a gemstone only as the window closes, so every
+     * run waits for the window: what the blade does never says early which it was. Tests too, so "Try it" shows a kill.
+     */
+    private boolean decided(long now) {
+        return resolved && now >= decideAt();
+    }
+
+    private long decideAt() {
+        return openedAt + com.butcher.detect.HotbarDropWatcher.KILL_WINDOW_MS + DECIDE_SLACK_MS;
+    }
+
+    /**
+     * Sends the landing's sound, {@code delay} ms from now: the hit, or the miss on a final swing it ducks. The last
+     * cut's reveal chime goes with it, to be heard as the drop shows: a pet's head on the hit, anything else after the
+     * hold that follows it.
+     */
+    private void queueLanding(long delay) {
+        boolean miss = finalSwing();
+        int part = partsRemoved;
+        // Only once the run is decided: an undecided first cut is never the last (a one-cut run ends at the next raise).
+        long chime = miss || part + 1 < chops || !decided(System.currentTimeMillis()) ? -1
+                : delay + (reachesHead ? PET_CHIME_MS : (long) (impactFor(chopIndex()) * FINAL_HOLD));
+        String rarity = reachesHead && result != null ? result.rarity : null;
+        ButcherAudio.later(delay, () -> {
+            if (miss) ButcherAudio.onMiss();
+            else ButcherAudio.onImpact(part, MAX_CUTS);
+        });
+        if (chime >= 0) {
+            chimeSent = true;
+            ButcherAudio.later(chime, () -> ButcherAudio.onReveal(rarity));
+        }
+    }
+
+    /** The reveal chime has gone out (with the last hit, or at the top of a raise for a run that ended there). */
+    private boolean chimeSent;
     private boolean chopping() { return phase == Phase.RAISE || phase == Phase.FALL || phase == Phase.IMPACT; }
     /** Which part the cleaver is lined up on - during IMPACT that's the one it just took. */
     private int targetPart() { return phase == Phase.IMPACT && flyingPart >= 0 ? flyingPart : partsRemoved; }
-    private boolean revealing() { return phase == Phase.REVEAL || phase == Phase.FLASH_OUT || phase == Phase.FADE_OUT; }
+    private boolean revealing() { return phase == Phase.REVEAL || phase == Phase.FADE_OUT; }
 
     // ================================================================= render
     /** When this screen opened, for the gameplay window's slide in. */
@@ -604,10 +735,10 @@ public class ScopeMinigameScreen extends Screen {
         // Only a dim over the game, brought up and taken away with the run. The painted cavern
         // and the gemstone outcrops were removed (the user, 2026-10-02); CaveArt stays, since
         // the Thaw's sparkle and the vignette still come from it.
-        float veil = phase == Phase.INTRO ? ease(Math.min(1f, since / (float) introMs))
-                : phase == Phase.FADE_OUT ? 1f - ease(Math.min(1f, since / (float) fadeOutMs))
-                : 1f;
+        float veil = phase == Phase.INTRO ? ease(Math.min(1f, since / (float) introMs)) : outFade(now);
         fillFull(g, sw, sh, (int) (222 * veil * com.butcher.render.ChopScene.dimScale) << 24 | 0x0A0C12);
+        // Christmas: snow falling behind the worm.
+        com.butcher.render.SnowLayer.screen(g, "scatha", sw, sh, now, veil);
         // Gemstone crystals growing in from the screen's edges, a batch per cut (render/CrystalVeins).
         drawVeins(g, sw, sh, now, veil);
 
@@ -631,7 +762,7 @@ public class ScopeMinigameScreen extends Screen {
         drawImpactFx(g, sw, sh, now, since, partSize, spacing, chainLeft + slideX, baseY, slideX);
         drawCleaver(g, sw, sh, since, partSize, spacing, chainLeft + slideX, baseY);
 
-        if (revealing()) {
+        if (revealOn()) {
             drawReveal(g, sw, sh, now, partSize, spacing, chainLeft, baseY);
         }
         // After the reveal, not before it. The reveal dims the whole screen to make the
@@ -639,10 +770,6 @@ public class ScopeMinigameScreen extends Screen {
         // it out - the one line the player is meant to read.
         if (escapeAt >= 0 && !reachesHead) drawEndCard(g, sw, sh, now);
 
-        if (phase == Phase.FLASH_OUT) {
-            int a = (int) (235 * ease(Math.min(1f, since / (float) flashMs)));
-            fillFull(g, sw, sh, (a << 24) | 0xFFFFFF);
-        }
         // Nothing is drawn over the top on the way out any more.
         //
         // It used to fade to solid black and then a separate HUD element faded that
@@ -763,7 +890,8 @@ public class ScopeMinigameScreen extends Screen {
             case RAISE, FALL, IMPACT -> {
                 int ci = chopIndex();
                 float into = switch (phase) {
-                    case RAISE -> since;
+                    // Held at the top while the run is decided: the curve stops there, the tremble goes on.
+                    case RAISE -> Math.min(since, raiseFor(ci));
                     case FALL -> raiseFor(ci) + since;
                     default -> raiseFor(ci) + fallFor(ci) + since;
                 };
@@ -797,6 +925,13 @@ public class ScopeMinigameScreen extends Screen {
                             / (float) MISS_FOLLOW_MS);
                     swing = lerp(CLEAVER_BURIED_DEG, MISS_END_DEG, easeOutCubic(t));
                     dy = easeIn(t) * cs * 1.6f;     // and down, out of frame
+                } else if (endedRaised) {
+                    // The Scatha bolted before the blow: the blade goes off the top from where it was waiting, its
+                    // tremble dying away as it goes rather than stopping dead on the first frame.
+                    float t = easeIn(Math.min(1f, since / (float) cleaverExitMs));
+                    swing = lerp(CLEAVER_RAISED_DEG, CLEAVER_RAISED_DEG - 22f, t) + TREMBLE_DEG * (1f - t)
+                            * (float) Math.sin((System.currentTimeMillis() - trembleFrom) / TREMBLE_PERIOD_MS * Math.PI * 2);
+                    dy = -t * cs * 1.15f;
                 } else {
                     // REVEAL after a hit: hauled back out of the block and off the top.
                     float t = easeIn(Math.min(1f, since / (float) cleaverExitMs));
@@ -807,7 +942,7 @@ public class ScopeMinigameScreen extends Screen {
         }
 
         // Anchored to the segment it is cutting, in scene space, so it tracks the orbit.
-        int part = exiting ? lastCutPart : targetPart();
+        int part = exiting && !endedRaised ? lastCutPart : targetPart();
         long now = System.currentTimeMillis();
         float slide = chainLeft - (sw / 2f - spacing * PARTS / 2f);
         float[] at = partOnScreen(part, sw, sh, now, slide, BLADE_DEPTH);
@@ -894,14 +1029,14 @@ public class ScopeMinigameScreen extends Screen {
     public static volatile String lastCleaverReport = "(no cleaver drawn yet)";
 
     /**
-     * How much longer each chop takes than the reference pace.
-     *
-     * The first cut is brisk and the last one is drawn out, which is most of what makes
-     * a run feel like it is building rather than repeating. The multipliers are chosen
-     * to average about 1, so a five-chop run still lands close to the length the speed
-     * slider asks for - the pacing changes shape, not total duration.
+     * How long each swing takes against the reference pace, by its number: every one faster than the last (the user,
+     * 2026-11-13 - they used to slow down). Fixed per swing, never spread over the run's own cuts: that made a short
+     * run's second swing as slow as a long run's fifth, so a slow swing said the run ended there. They add up to about
+     * five, so a five-cut run still lands near the length the speed slider asks for.
      */
-    private static final float CHOP_FAST = 0.72f, CHOP_SLOW = 1.42f;
+    private static final float[] PACE = {1.1f, 0.97f, 0.86f, 0.77f, 0.7f};
+    /** The most cuts a run has: everything that climbs through a run climbs against this, never the run's own count. */
+    private static final int MAX_CUTS = 5;
 
     /** Which chop the phase machine is currently in the middle of. */
     private int chopIndex() {
@@ -910,8 +1045,7 @@ public class ScopeMinigameScreen extends Screen {
 
     /** The pacing multiplier for chop {@code i}. */
     private float chopStretch(int i) {
-        if (chops <= 1) return 1f;
-        return lerp(CHOP_FAST, CHOP_SLOW, Math.min(1f, i / (float) (chops - 1)));
+        return PACE[Math.max(0, Math.min(PACE.length - 1, i))];
     }
 
     private long raiseFor(int i) { return Math.max(16L, (long) (raiseMs * chopStretch(i))); }
@@ -1270,7 +1404,7 @@ public class ScopeMinigameScreen extends Screen {
                 : Math.min(1f, (now - lastImpactAt) / (float) Math.max(1L, (long) (impactMs * ZOOM_SETTLE)));
         float zoom = lerp(from, target, easeOutBack(settle));
 
-        if (revealing() && revealStart > 0) {
+        if (revealOn() && revealStart > 0) {
             long span = escaped() ? ZOOM_OUT_ESCAPE_MS : ZOOM_OUT_MS;
             float out = Math.min(1f, (now - revealStart) / (float) span);
             zoom = lerp(zoom, ZOOM_REVEAL, easeOutBack(out));
@@ -1301,7 +1435,7 @@ public class ScopeMinigameScreen extends Screen {
      * of the run is not.
      */
     private float tension() {
-        return chops <= 1 ? 1f : Math.min(1f, partsRemoved / (float) (chops - 1));
+        return Math.min(1f, partsRemoved / (float) (MAX_CUTS - 1));
     }
 
     /** How far past every screen edge to draw, so a shake cannot expose the outside. */
@@ -1328,7 +1462,7 @@ public class ScopeMinigameScreen extends Screen {
     private void drawScene3D(GuiGraphicsExtractor g, int sw, int sh, long now, long since, float slideX) {
         // On a pet the head IS the drop, so it must not run off - it lifts away as the
         // reveal instead. Everything else does leave.
-        boolean headGone = reachesHead && revealing();
+        boolean headGone = reachesHead && revealOn();
         float seconds = (now - openedAt) / 1000f;
 
         // The dodge, and then the bolt.
@@ -1417,7 +1551,7 @@ public class ScopeMinigameScreen extends Screen {
     private void drawVignette(GuiGraphicsExtractor g, int sw, int sh, long now) {
         float settle = lastImpactAt < 0 ? 1f
                 : Math.min(1f, (now - lastImpactAt) / (float) Math.max(1L, impactMs));
-        float was = chops <= 1 ? 1f : Math.min(1f, Math.max(0, partsRemoved - 1) / (float) (chops - 1));
+        float was = Math.min(1f, Math.max(0, partsRemoved - 1) / (float) (MAX_CUTS - 1));
         float t = lerp(was, tension(), ease(settle));
 
         float strength = (VIGNETTE_BASE + (VIGNETTE_MAX - VIGNETTE_BASE) * t) * knob(
@@ -1525,31 +1659,27 @@ public class ScopeMinigameScreen extends Screen {
     // ------------------------------------------------- reveal
     private void drawReveal(GuiGraphicsExtractor g, int sw, int sh, long now,
                             float partSize, float spacing, float chainLeft, float baseY) {
-        float rp = Math.min(1f, (now - revealStart) / (float) revealLengthMs());
-        long held = 0;
-        if (reachesHead && petBaseMs > 0) {
-            long e = now - revealStart, hold = revealLengthMs() - petBaseMs, at = (long) (petBaseMs * 0.78f);
-            held = Math.max(0, Math.min(hold, e - at));
-            rp = Math.min(1f, (e - held) / (float) petBaseMs);
+        if (reachesHead) {
+            drawPetReveal(g, sw, sh, now, partSize);
+            return;
         }
+        float rp = Math.min(1f, (now - revealStart) / (float) revealLengthMs());
         float cx = sw / 2f, cy = sh * 0.46f;
 
-        // Every outcome gets the same move: the drop lifts off the block, arcs into
-        // the middle of the screen, grows, and shrinks away to nothing. Only three
-        // things differ - what the sprite is, where it starts, and whether it turns.
+        // Every lesser outcome gets the same move: the drop lifts off the block, arcs into
+        // the middle of the screen, grows, and shrinks away to nothing. Only two things
+        // differ - what the sprite is and where it starts.
         // Where it lifts off from. Taken from the scene, not from the old flat layout:
         // partCenterX works out where a part WOULD be in the original six-across chain,
-        // which by the last cut is nowhere near where the head actually is - the camera
-        // has been re-centring on what is left of the worm the whole time. So the head
-        // used to jump back to its starting position and rise from there.
-        float originX, originY, endFrac;
-        int fromPart = reachesHead ? PARTS - 1 : lastCutPart;
-        float[] from = partOnScreen(fromPart, sw, sh, now, 0f);
+        // which by the last cut is nowhere near where the worm actually is - the camera
+        // has been re-centring on what is left of the worm the whole time.
+        float originX, originY;
+        float[] from = partOnScreen(lastCutPart, sw, sh, now, 0f);
         // While the worm is bolting, the drop leaves FROM it - so it reads as being
         // shaken loose rather than appearing where the animal used to be. Frozen at the
         // moment the reveal started, because a source that keeps sliding right drags
         // the whole arc with it.
-        if (escapeAt >= 0 && !reachesHead) {
+        if (escapeAt >= 0) {
             // Ride the body until it has visibly got moving, THEN let go. Pinning on the
             // first frame meant the item was already detached before the worm had taken
             // a step, so it read as appearing behind the animal rather than being
@@ -1564,13 +1694,10 @@ public class ScopeMinigameScreen extends Screen {
             originX = from[0];
             originY = from[1];
         }
-        // Whatever fell out of the last cut comes from where the blade landed; the pet's head is a real mesh below.
-        endFrac = reachesHead ? HEAD_REVEAL_FRAC : ITEM_REVEAL_FRAC;
 
         // Held back while the item is still riding the worm, so the pop is its own beat
         // rather than the start of the flight to the middle of the screen.
-        float launched = escapeAt >= 0 && !reachesHead
-                ? Math.max(0f, (escapeProgress(now) - POP_AT) / (1f - POP_AT)) : 1f;
+        float launched = escapeAt >= 0 ? Math.max(0f, (escapeProgress(now) - POP_AT) / (1f - POP_AT)) : 1f;
         float travel = easeOutCubic(Math.min(1f, rp / 0.50f)) * Math.min(1f, launched * 1.6f);
         float shrink = rp > 0.78f ? easeIn((rp - 0.78f) / 0.22f) : 0f;
 
@@ -1585,41 +1712,19 @@ public class ScopeMinigameScreen extends Screen {
         float dim = escaped()
                 ? ease(Math.min(1f, rp / DIM_IN_ESCAPE))
                 : easeOutCubic(Math.min(1f, rp / DIM_IN));
-        dim *= Math.min(1f, launched * 1.6f);
+        dim *= Math.min(1f, launched * 1.6f) * outFade(now);
         fillFull(g, sw, sh, (int) (170 * dim * com.butcher.render.ChopScene.dimScale) << 24);
 
         float ix = lerp(originX, cx, travel);
         float iy = lerp(originY, cy, travel) - (float) Math.sin(travel * Math.PI) * sh * 0.06f;
         // The hop out of the body: a short upward kick right as it comes free, on top of
         // the long arc. Without it the item slides out sideways instead of being thrown.
-        if (escapeAt >= 0 && !reachesHead) {
+        if (escapeAt >= 0) {
             float hop = Math.max(0f, 1f - Math.abs(escapeProgress(now) - POP_AT) / 0.16f);
             iy -= hop * hop * sh * 0.055f;
         }
-        float is = lerp(partSize, sh * endFrac, travel) * (1f - shrink);
+        float is = lerp(partSize, sh * ITEM_REVEAL_FRAC, travel) * (1f - shrink);
         if (is < 1f) return;   // shrunk away; nothing left to draw
-
-        if (reachesHead) {
-            // The pet head is the real model, turning on its own axis.
-            //
-            // It used to be the flat seg_head.png "spinning" by having its width pinched
-            // to nothing and opened out again - the only rotation a 2D blit can fake, and
-            // it always read as a card flipping rather than a head turning. There is a
-            // head mesh and a projection now, so it simply turns: same arc, same timing,
-            // same number of turns, just actual geometry.
-            float spin = (float) Math.pow(rp, 1.5) * HEAD_TURNS * 360f + 10f * (float) Math.sin(held / 420.0);
-            petRays(g, ix, iy, is, travel, shrink, now - revealStart);
-            meshes.begin();
-            // Sized so the mesh ends up the same height on screen the sprite did, and
-            // pitched a little further over than the scene camera so the turn reads.
-            meshes.camera(ModelProjection.Camera.of(spin, REVEAL_PITCH,
-                    is / Math.max(1f, PlayerHeadMesh.HEAD + 2 * PlayerHeadMesh.HAT_INFLATE)));
-            meshes.add(CutsceneScene.headMesh(), ScathaModels.textureName(ScathaSkins.Part.HEAD),
-                    0f, 0f, 0f, 0f, 0xFFFFFFFF, true, false, true);
-            meshes.flush(g, ix, iy, 0xFF000000, Math.max(1.5f, sw / 640f));
-            petCard(g, sw, sh, cx, cy, is, travel, shrink, held);
-            return;
-        }
 
         // The real items (render/ScathaDrops), turning as they fly out and settling three-quarters on.
         float yaw = 32f + (1f - travel) * 360f;
@@ -1628,6 +1733,144 @@ public class ScopeMinigameScreen extends Screen {
         } else {
             com.butcher.render.ScathaDrops.gems(g, meshes, ix, iy, is, System.identityHashCode(this), yaw);
         }
+    }
+
+    /** How far the screen has handed back to the game: 1 until the fade-out, then down to 0. */
+    private float outFade(long now) {
+        if (phase != Phase.FADE_OUT) return 1f;
+        return 1f - ease(Math.min(1f, (now - phaseStart) / (float) fadeLength()));
+    }
+
+    /** How far the head's knock carries it past the middle before it settles back, as a "back" constant. */
+    private static final float KNOCK_OVERSHOOT = 1.5f;
+
+    /**
+     * The pet, as one move from the last cut (the user, 2026-11-13: it looked like a separate animation). The fifth hit
+     * knocks the head up out of the cut - already turning from the blow, from the way it was facing in the worm - and it
+     * rises past the middle, settles back and slows to face you, the dim, the rays and the crystals' flare all starting on
+     * that hit. It holds with its card, then bursts into a firework where it hangs as the screen hands back. It used to
+     * wait out the hold, rise from rest with a spin that sped up, shrink away, flash white and hand over to the game's
+     * totem pop-up and a firework in the world: three endings.
+     */
+    private void drawPetReveal(GuiGraphicsExtractor g, int sw, int sh, long now, float partSize) {
+        long e = now - revealStart;
+        long after = e - petBurstAt();
+        float cx = sw / 2f, cy = sh * 0.46f;
+        float launch = Math.min(1f, e / (float) petLaunchMs());
+        float tx = easeOutCubic(launch), ty = easeOutBackBy(launch, KNOCK_OVERSHOOT);
+        // Gone at the burst: the card, the rays and (with the firework off) the head.
+        float going = after < 0 ? 0f : Math.min(1f, after / 220f);
+
+        fillFull(g, sw, sh, (int) (170 * tx * outFade(now) * com.butcher.render.ChopScene.dimScale) << 24);
+
+        // Its size and place on screen in the worm at the hit, so it grows and flies from there rather than jumping - fixed
+        // then, as the camera pulls back and the body's sway goes on without it.
+        if (petFromSize < 0f) {
+            petFromSize = Math.max(partSize * 0.5f, (PlayerHeadMesh.HEAD + 2 * PlayerHeadMesh.HAT_INFLATE)
+                    * sceneScale(sw) * zoomFactor(now));
+            float[] from = partOnScreen(PARTS - 1, sw, sh, now, 0f);
+            petFromX = from[0];
+            petFromY = from[1];
+        }
+        float ix = lerp(petFromX, cx, tx), iy = lerp(petFromY, cy, ty);
+        float rest = sh * HEAD_REVEAL_FRAC;
+        float is = lerp(petFromSize, rest, tx);
+        long held = Math.max(0, Math.min(PET_HOLD_MS, e - petCardAt()));
+
+        petRays(g, ix, iy, is, tx, going, e);
+        petCard(g, sw, sh, cx, cy, rest, tx, going, held);
+
+        int rgb = rarityRgb(result == null ? null : result.rarity);
+        float size = is;
+        if (after >= 0) {
+            if (fireworkOn()) {
+                drawPetBurst(g, sh, ix, iy, rest, after, rgb, outFade(now));
+                // The head swells as it goes and is gone a few frames in: the burst is what is left of it.
+                if (after > 90) return;
+                size = is * (1f + 0.25f * after / 90f);
+            } else {
+                size = is * (1f - easeIn(going));
+                if (size < 1f) return;
+            }
+        }
+
+        // The real model, turning on its own axis: from the way it faced in the worm, three turns, slowing to a stop
+        // facing you; then a gentle sway while it holds. Its pitch eases from the scene's to the reveal's.
+        float turn = easeOutCubic(Math.min(1f, e / (petLaunchMs() * 1.3f)));
+        float spin = lerp(petFromYaw, HEAD_TURNS * 360f, turn)
+                + 10f * (float) Math.sin(held / 420.0) * Math.min(1f, held / 400f);
+        float pitch = lerp(CAM_PITCH, REVEAL_PITCH, tx);
+        meshes.begin();
+        // Sized so the mesh ends up the same height on screen the sprite did, and
+        // pitched a little further over than the scene camera so the turn reads.
+        meshes.camera(ModelProjection.Camera.of(spin, pitch,
+                size / Math.max(1f, PlayerHeadMesh.HEAD + 2 * PlayerHeadMesh.HAT_INFLATE)));
+        meshes.add(CutsceneScene.headMesh(), ScathaModels.textureName(ScathaSkins.Part.HEAD),
+                0f, 0f, 0f, 0f, 0xFFFFFFFF, true, false, true);
+        // Christmas: the hat goes up with the head.
+        if (com.butcher.Seasonal.christmas()) {
+            meshes.add(CutsceneScene.santaHat(), com.butcher.render.art.ChristmasArt.TEX_SANTA_HAT,
+                    0f, 0f, 0f, 0f, 0xFFFFFFFF, true, false, true);
+        }
+        meshes.flush(g, ix, iy, 0xFF000000, Math.max(1.5f, sw / 640f));
+    }
+
+    /** Sparks in the pet's firework, and how far they fly against the head's size. */
+    private static final int BURST_SPARKS = 72;
+    private static final float BURST_REACH = 1.9f;
+
+    /**
+     * The pet's head bursting into a firework where it hangs: pixel squares on a grid in its rarity's colour (white for
+     * the first frames), thrown out, falling, twinkling as they die, each with a short trail. Seeded per run.
+     */
+    private void drawPetBurst(GuiGraphicsExtractor g, int sh, float x, float y, float headSize, long after, int rgb, float fade) {
+        float cell = Math.max(1f, Math.round(sh / 180f));
+        float reach = headSize * BURST_REACH;
+        // The flash at its heart: a square that shrinks away, white into the rarity's colour.
+        if (after < 140) {
+            float k = 1f - after / 140f;
+            float half = Math.round(headSize * 0.55f * k / cell) * cell;
+            int col = after < 50 ? 0xFFFFFF : rgb;
+            if (half >= cell) g.fill(Math.round(x - half), Math.round(y - half), Math.round(x + half), Math.round(y + half),
+                    Math.round(220 * k * fade) << 24 | col);
+        }
+        java.util.Random r = new java.util.Random(openedAt ^ 0x5CA7A);
+        for (int i = 0; i < BURST_SPARKS; i++) {
+            double angle = Math.PI * 2 * i / BURST_SPARKS + (r.nextDouble() - 0.5) * 0.25;
+            float speed = 0.45f + 0.55f * r.nextFloat();
+            boolean pale = r.nextFloat() < 0.35f;
+            long life = 820 + r.nextInt(260);
+            for (int trail = 2; trail >= 0; trail--) {
+                long t = after - trail * 40L;
+                if (t < 0 || t > life) continue;
+                float out = easeOutCubic(Math.min(1f, t / 650f)) * reach * speed;
+                float fall = reach * 0.35f * (t / 1000f) * (t / 1000f);
+                float px = x + (float) Math.cos(angle) * out, py = y + (float) Math.sin(angle) * out + fall;
+                float a = (t < life * 0.5f ? 1f : 1f - (t - life * 0.5f) / (life * 0.5f)) * fade
+                        * (trail == 0 ? 1f : trail == 1 ? 0.45f : 0.2f);
+                // Twinkling as it dies: blinking off now and then, never the same spark twice.
+                if (t > 350 && trail == 0 && ((i * 31 + t / 70) * 2654435761L >>> 7) % 5 == 0) continue;
+                if (a <= 0.03f) continue;
+                int col = t < 90 ? 0xFFFFFF : pale ? mixRgb(rgb, 0xFFFFFF, 0.45f) : rgb;
+                float gx = Math.round(px / cell) * cell, gy = Math.round(py / cell) * cell;
+                g.fill(Math.round(gx), Math.round(gy), Math.round(gx + cell), Math.round(gy + cell), Math.round(255 * a) << 24 | col);
+            }
+        }
+    }
+
+    private static int mixRgb(int a, int b, float k) {
+        int r = Math.round(((a >> 16) & 0xFF) * (1 - k) + ((b >> 16) & 0xFF) * k);
+        int gg = Math.round(((a >> 8) & 0xFF) * (1 - k) + ((b >> 8) & 0xFF) * k);
+        int bb = Math.round((a & 0xFF) * (1 - k) + (b & 0xFF) * k);
+        return r << 16 | gg << 8 | bb;
+    }
+
+    /** {@link #easeOutBack} with its own overshoot. */
+    private static float easeOutBackBy(float t, float c1) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        float u = t - 1f;
+        return 1f + (c1 + 1f) * u * u * u + c1 * u * u;
     }
 
     /**
@@ -1645,7 +1888,10 @@ public class ScopeMinigameScreen extends Screen {
         int alpha = Math.round(255 * a) << 24;
         String r = result == null || result.rarity == null ? "unknown" : result.rarity;
         int rgb = rarityRgb(r) & 0xFFFFFF;
-        float top = cy - headSize / 2f - 12f * ts, below = cy + headSize / 2f + 10f * ts;
+        // The head on screen is taller than its size: its top face shows at the reveal's pitch, and the hat and the
+        // outline stand out round it - 0.62 of the size each side, or the head covered the words (the user, 2026-11-13).
+        float half = headSize * 0.62f;
+        float top = cy - half - 10f * ts, below = cy + half + 10f * ts;
         cardText(g, "PET DROP!", cx, top, 1.5f * ts, alpha | 0xFFAA00);
         String rarity = r.equals("unknown") ? "" : Character.toUpperCase(r.charAt(0)) + r.substring(1) + " ";
         // The name stamped out a letter at a time, centred on the whole of it so it does not slide.
@@ -1734,24 +1980,6 @@ public class ScopeMinigameScreen extends Screen {
 
     /** The reveal looks down on the head a little less steeply than the scene does. */
     private static final float REVEAL_PITCH = -12f;
-    /** Firework and pet-head popup. Deliberately fired while this screen is still up. */
-    private void firePetPayoff() {
-        if (payoffFired) return;
-        payoffFired = true;
-        Minecraft client = Minecraft.getInstance();
-        client.execute(() -> {
-            // Vanilla's advancement sting, on the beat the head vanishes and the real
-            // pet starts rising. A pet is about a one-in-two-thousand drop; borrowing a
-            // sound every player already reads as "you achieved something" does more
-            // than any amount of new noise could.
-            if (ButcherClient.config == null || ButcherClient.config.petFanfare) {
-                ButcherAudio.onPetFanfare();
-            }
-            com.butcher.anim.PetDropFirework.burst(result == null ? null : result.rarity);
-            com.butcher.anim.PetHeadPopup.showIfEnabled();
-        });
-    }
-
     private void close() {
         com.butcher.render.GameplayView.release();
         if (!active) return;

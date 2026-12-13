@@ -164,6 +164,17 @@ public final class ThawPreview {
         faces.clear(); texOf.clear(); alphaOf.clear();
         project(ThawMeshes.iceFacing(true, cam.yawDeg(), cam.pitchDeg()), cam, faces, texOf, alphaOf, iceTex, 0.92f, pool);
         drawSorted(g, faces, texOf, alphaOf, cx, cy);
+        // Christmas: the lights, real 3D (render/IceLights), as ThawScreen draws them after the near facets.
+        if (com.butcher.Seasonal.christmas()) {
+            faces.clear(); texOf.clear(); alphaOf.clear();
+            BufferedImage bulbTex = com.butcher.render.art.ChristmasArt.bulbSheet();
+            com.butcher.render.IceLights.draw((mesh, x, y, z) -> {
+                int before = faces.size();
+                ModelProjection.project(mesh, cam, 0f, x, y, z, false, true, faces, pool);
+                for (int i = before; i < faces.size(); i++) { texOf.add(bulbTex); alphaOf.add(1f); }
+            }, cam, Long.getLong("lightsAt", 1000L), 0f);
+            drawSorted(g, faces, texOf, alphaOf, cx, cy);
+        }
 
         // The pick, in front, with its outline stamped behind it as MeshRenderer does.
         List<Face> pf = new ArrayList<>();

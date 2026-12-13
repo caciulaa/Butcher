@@ -27,7 +27,8 @@ public final class Location {
     private static final long EVERY_MS = 1_000;
 
     public static final String HUB = "Hub", CRYSTAL_HOLLOWS = "Crystal Hollows", CRIMSON_ISLE = "Crimson Isle",
-            THE_END = "The End", DWARVEN_MINES = "Dwarven Mines", GARDEN = "Garden", SPIDERS_DEN = "Spider's Den";
+            THE_END = "The End", DWARVEN_MINES = "Dwarven Mines", GARDEN = "Garden", SPIDERS_DEN = "Spider's Den",
+            THE_PARK = "The Park";
 
     /** Once a client tick; reads the tab list at most once a second. */
     public static void tick() {

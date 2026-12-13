@@ -51,6 +51,14 @@ public final class MenuView {
         /** A Diana verdict's drop name ("Minos Relic"), or "" for none. */
         String dianaName(String verdict);
 
+        /** Water fishing's own settings (SkyMaxx, merged), or null while it is off. */
+        default com.butcher.skymaxx.config.TikiConfig water() { return null; }
+
+        default com.butcher.skymaxx.config.TikiStats waterStats() { return null; }
+
+        /** The standalone SkyMaxx is installed, so Butcher's copy of it stays off. */
+        default boolean standaloneSkyMaxx() { return false; }
+
         String version();
     }
 
@@ -91,7 +99,8 @@ public final class MenuView {
             WISP = 0xFFA9E4EE, LAVA = 0xFFFF8C2E, SLAYERS = 0xFFD04848, BLAZE = 0xFFFFA238, SERAPH = 0xFFA36BF5,
             REVENANT = 0xFF7FA05A, TARANTULA = 0xFFB0283C,
             POPUPS = 0xFF8FD6B4, AUTOMATON = 0xFFC9A43A, EYE = 0xFFC35BFF, GARDEN = 0xFF7CCB4A,
-            NUCLEUS = 0xFFE86FB4;
+            NUCLEUS = 0xFFE86FB4, DRAGON = 0xFF7A5CFF, FISHING = 0xFF3C8DDA, TIKI = 0xFFD9923A, BOA = 0xFF3FA36B,
+            SVEN = 0xFFB8C8E8, DUNGEON = 0xFFB05CFF;
 
     // ------------------------------------------------------------------ state (kept while the game runs)
 
@@ -216,6 +225,7 @@ public final class MenuView {
         title(d, px, py, pw);
         panel(d, px, py, pw, ph);
         tabs(d, px, py, pw, mouseX, mouseY);
+        if (com.butcher.Seasonal.christmas()) snowCap(d, px, py, pw);
 
         scrollTarget = clampScroll(scrollTarget);
         scroll += (scrollTarget - scroll) * Math.min(1f, dt * 16f);
@@ -260,6 +270,13 @@ public final class MenuView {
             d.fill(in, in + step, in + step, height - in - step, c);
             d.fill(width - in - step, in + step, width - in, height - in - step, c);
         }
+        // Christmas: snow falling instead of the embers.
+        if (com.butcher.Seasonal.christmas()) {
+            com.butcher.render.Snow.screen((x, y, w, h, argb) -> d.fill(Math.round(x), Math.round(y),
+                    Math.round(x + w), Math.round(y + h), argb), width, height, com.butcher.render.Snow.unitFor(height),
+                    System.currentTimeMillis(), open);
+            return;
+        }
         // Embers, rising slowly round the panel.
         double t = System.currentTimeMillis() / 1000.0;
         for (int i = 0; i < 42; i++) {
@@ -285,6 +302,7 @@ public final class MenuView {
         int total = icon + gap + Math.max(tw, sw);
         int x = px + (pw - total) / 2, y = py - TITLE_H + 3;
         d.modIcon(x, y, icon);
+        if (com.butcher.Seasonal.christmas()) santaHat(d, x + icon - 15, y - 6);
         int tx = x + icon + gap;
         d.push();
         d.translate(tx, y + 3);
@@ -316,6 +334,62 @@ public final class MenuView {
             if (xx < px || xx >= px + pw) continue;
             float f = 1f - Math.abs(k - 30) / 30f;
             d.fill(xx, py, xx + 1, py + 1, Math.round(255 * f) << 24 | (GOLD_BRIGHT & 0xFFFFFF));
+        }
+    }
+
+    /**
+     * Christmas: snow lying along the panel's top edge, in drifts, with a few icicles hanging off it. Fixed shapes - the
+     * drifts are sums of slow sines along x, the icicles at set places - so nothing flickers.
+     */
+    private static void snowCap(Draw d, int px, int py, int pw) {
+        for (int x = px - 1; x <= px + pw; x++) {
+            double k = x - px;
+            int h = 2 + (int) Math.round(1.2 * Math.sin(k * 0.11) + 0.9 * Math.sin(k * 0.047 + 1.7) + 0.5 * Math.sin(k * 0.29 + 0.4));
+            h = Math.max(1, h);
+            d.fill(x, py - h, x + 1, py, 0xFFF2F6FC);
+            d.fill(x, py - h - 1, x + 1, py - h, 0x40FFFFFF);
+            d.fill(x, py, x + 1, py + 1, 0xFFC6D6EA);
+        }
+        for (int i = 0; i < pw / 23; i++) {
+            int x = px + 9 + i * 23 + (int) (rnd(i, 31) * 9);
+            if (x >= px + pw - 2) break;
+            int len = 2 + (int) (rnd(i, 37) * 4);
+            d.fill(x, py + 1, x + 1, py + 1 + len, 0xC0BFE0F5);
+            if (len > 3) d.fill(x - 1, py + 1, x, py + 2, 0x90BFE0F5);
+        }
+    }
+
+    /** Christmas: a Santa hat on the icon's top right corner, one art pixel a GUI pixel like the icon. */
+    private static final String[] HAT = {
+            "....rRRRR.......",
+            "...rRRRRRRRR....",
+            "...rRRRRRRRRRr..",
+            "..rRRRRRR..rRRWw",
+            "..rRRRRRR....WWW",
+            ".rRRRRRRRR...wWw",
+            "WWWWWWWWWWW.....",
+            "wWWwWWWwWWw.....",
+    };
+
+    private static void santaHat(Draw d, int x0, int y0) {
+        // A dark outline first, then the hat over it.
+        for (int y = 0; y < HAT.length; y++) {
+            for (int x = 0; x < HAT[y].length(); x++) {
+                if (HAT[y].charAt(x) == '.') continue;
+                d.fill(x0 + x - 1, y0 + y - 1, x0 + x + 2, y0 + y + 2, 0xFF1A1014);
+            }
+        }
+        for (int y = 0; y < HAT.length; y++) {
+            for (int x = 0; x < HAT[y].length(); x++) {
+                int c = switch (HAT[y].charAt(x)) {
+                    case 'R' -> 0xFFD42A30;
+                    case 'r' -> 0xFF9E1520;
+                    case 'W' -> 0xFFF4F4F4;
+                    case 'w' -> 0xFFC9CED8;
+                    default -> 0;
+                };
+                if (c != 0) d.fill(x0 + x, y0 + y, x0 + x + 1, y0 + y + 1, c);
+            }
         }
     }
 
@@ -452,6 +526,13 @@ public final class MenuView {
         return curGrouped;
     }
 
+    /** A dropdown inside a card: a row with a summary and a chevron, the rows after it shown only while it is open. */
+    private boolean dropdown(List<Row> rows, String id, String label, String summary) {
+        String key = "dd:" + id;
+        rows.add(new DropdownRow(key, label, summary));
+        return isOpen(key);
+    }
+
     private void loose() {
         curAccent = GOLD;
         curGrouped = false;
@@ -477,8 +558,10 @@ public final class MenuView {
                 vanguardRows(rows, cfg);
                 nucleusRows(rows, cfg);
                 dianaRows(rows, cfg);
-                lavaRows(rows, cfg);
+                fishingGroup(rows, cfg);
+                dungeonRows(rows, cfg);
                 slayerRows(rows, cfg);
+                if (!com.butcher.Maintenance.DRAGON) dragonRows(rows);
                 gardenRows(rows, cfg);
                 popupRows(rows, cfg);
             }
@@ -515,7 +598,8 @@ public final class MenuView {
         rows.add(new SliderRow("hp", "Hide below", cfg.hideBelowHp, 1, 10, 1, v -> cfg.hideBelowHp = v, hp -> hp + " ❤"));
         rows.add(new SectionRow("Pet payoff"));
         rows.add(toggle("Firework", cfg.petDropFirework, () -> cfg.petDropFirework = !cfg.petDropFirework, cfg));
-        rows.add(toggle("Pet head popup", cfg.petHeadPopup, () -> cfg.petHeadPopup = !cfg.petHeadPopup, cfg));
+        // The cleaver's pet bursts into its own firework; the game's totem pop-up is the old guillotine's.
+        if (!cleaver) rows.add(toggle("Pet head popup", cfg.petHeadPopup, () -> cfg.petHeadPopup = !cfg.petHeadPopup, cfg));
         if (cleaver) {
             rows.add(new SectionRow("Getting away"));
             rows.add(new SliderRow("escape", "Miss chance", cfg.escapeChance, 0, 100, 5, v -> cfg.escapeChance = v, v -> v + "%"));
@@ -525,7 +609,7 @@ public final class MenuView {
             rows.add(new SliderRow("zoom", "Zoom per cut", cfg.zoomStrength, 0, 200, 10, v -> cfg.zoomStrength = v, v -> v + "%"));
             rows.add(new SliderRow("shake", "Screen shake", cfg.shakeStrength, 0, 200, 10, v -> cfg.shakeStrength = v, v -> v + "%"));
         }
-        tryRows(rows, "scatha", List.of("RANDOM", "GEMSTONE", "DWARVEN_OS", "PET_RARE", "PET_EPIC", "PET_LEGENDARY"),
+        tryRows(rows, "scatha", List.of("RANDOM", "GEMSTONE", "DWARVEN_OS", "PET_COMMON"),
                 MenuView::scathaOutcome);
     }
 
@@ -556,7 +640,7 @@ public final class MenuView {
     private void nucleusRows(List<Row> rows, PatternConfig cfg) {
         boolean gauntlet = cfg.nucleusStyle == 1;
         if (!group(rows, "nucleus", "Crystal Nucleus - " + (gauntlet ? "The Gauntlet" : "The Vault"),
-                gauntlet ? "Every loot bundle; the snap for Alloy and Jade Dye" : "Every loot bundle; the Alloy, Jade Dye and Quick Claw get their own",
+                gauntlet ? "Every loot bundle; the snap for Alloy and Jade Dye" : "Every loot bundle; Alloy, Jade Dye and Quick Claw get their own",
                 "head:nucleus:AMETHYST_CRYSTAL", NUCLEUS, cfg.nucleusAnimation,
                 () -> { cfg.nucleusAnimation = !cfg.nucleusAnimation; cfg.save(); })) return;
         rows.add(new NoticeRow("The loot message goes to chat after the cutscene."));
@@ -590,18 +674,30 @@ public final class MenuView {
     }
 
     private void dianaRows(List<Row> rows, PatternConfig cfg) {
-        if (!group(rows, "diana", "Diana - The Chopping Block", "Sphinx, Inquisitor, Manticore, King Minos, Relic, Dye", "golden_shovel", DIANA, cfg.dianaAnimation,
+        if (!group(rows, "diana", "Diana - The Chopping Block", "All twelve creatures, each with its own animation", "golden_shovel", DIANA, cfg.dianaAnimation,
                 () -> { cfg.dianaAnimation = !cfg.dianaAnimation; cfg.save(); })) return;
         rows.add(new SectionRow("Hiding the drop"));
         rows.add(new SliderRow("diana_hide", "Hide the HUD below", cfg.dianaHidePct, 0, 20, 1,
                 v -> cfg.dianaHidePct = v, v -> v == 0 ? "Off" : v + "% HP"));
         rows.add(new SectionRow("What plays it"));
-        rows.add(toggle("Sphinx kills", cfg.dianaSphinx, () -> cfg.dianaSphinx = !cfg.dianaSphinx, cfg));
-        rows.add(toggle("Minos Inquisitor kills", cfg.dianaInquisitor, () -> cfg.dianaInquisitor = !cfg.dianaInquisitor, cfg));
-        rows.add(toggle("Manticore kills", cfg.dianaManticore, () -> cfg.dianaManticore = !cfg.dianaManticore, cfg));
-        rows.add(toggle("King Minos kills", cfg.dianaKingMinos, () -> cfg.dianaKingMinos = !cfg.dianaKingMinos, cfg));
-        rows.add(toggle("Minos Relic (from a Champion)", cfg.dianaChampion, () -> cfg.dianaChampion = !cfg.dianaChampion, cfg));
-        rows.add(toggle("Mythological Dye (from anything)", cfg.dianaDye, () -> cfg.dianaDye = !cfg.dianaDye, cfg));
+        // The creatures' and drops' switches, folded into one dropdown (the user, 2026-12-09): eleven rows of them
+        // pushed the rest of the card off the screen.
+        boolean[] plays = {cfg.dianaSphinx, cfg.dianaInquisitor, cfg.dianaManticore, cfg.dianaKingMinos, cfg.dianaChampion,
+                cfg.dianaCommon, cfg.dianaDye};
+        int lit = 0;
+        for (boolean b : plays) if (b) lit++;
+        if (dropdown(rows, "diana_plays", "Creatures and drops", lit + " of " + plays.length + " on")) {
+            int outer = curIndent;
+            curIndent = outer + 9;
+            rows.add(toggle("Sphinx kills", cfg.dianaSphinx, () -> cfg.dianaSphinx = !cfg.dianaSphinx, cfg));
+            rows.add(toggle("Minos Inquisitor kills", cfg.dianaInquisitor, () -> cfg.dianaInquisitor = !cfg.dianaInquisitor, cfg));
+            rows.add(toggle("Manticore kills", cfg.dianaManticore, () -> cfg.dianaManticore = !cfg.dianaManticore, cfg));
+            rows.add(toggle("King Minos kills", cfg.dianaKingMinos, () -> cfg.dianaKingMinos = !cfg.dianaKingMinos, cfg));
+            rows.add(toggle("Minos Relic (from a Champion)", cfg.dianaChampion, () -> cfg.dianaChampion = !cfg.dianaChampion, cfg));
+            commonRow(rows, cfg);
+            rows.add(toggle("Mythological Dye (from anything)", cfg.dianaDye, () -> cfg.dianaDye = !cfg.dianaDye, cfg));
+            curIndent = outer;
+        }
         rows.add(new SectionRow("The endings"));
         rows.add(toggle("Every drop's own ending", cfg.dianaFullEndings, () -> cfg.dianaFullEndings = !cfg.dianaFullEndings, cfg));
         rows.add(new NoticeRow("Off: every drop gets the same short ending."));
@@ -614,19 +710,46 @@ public final class MenuView {
         speedRow(rows, "diana_speed", cfg.dianaSpeed, v -> cfg.dianaSpeed = v);
         shakeRow(rows, "diana_shake", cfg.dianaShake, v -> cfg.dianaShake = v);
         bustsRow(rows, cfg.dianaBusts, v -> cfg.dianaBusts = v, cfg);
-        tryRows(rows, "diana", names(com.butcher.anim.ChopTimeline.Verdict.values()), host::dianaName);
+        // Every drop, then every creature's own animation with no drop ("MOB:HARPY").
+        List<String> tries = new java.util.ArrayList<>(names(com.butcher.anim.ChopTimeline.Verdict.values()));
+        for (com.butcher.anim.ChopTimeline.Creature k : com.butcher.anim.ChopTimeline.Creature.values()) tries.add("MOB:" + k.name());
+        tryRows(rows, "diana", tries, host::dianaName);
     }
 
     /** The small pop-ups that dim nothing: one card, each its own card inside it. */
     private void popupRows(List<Row> rows, PatternConfig cfg) {
-        if (!group(rows, "popups", "Pop-ups", "Fin, Wisp, the Automaton, the Summoning Eye - nothing dimmed", "bell", POPUPS, null, null)) return;
+        if (!group(rows, "popups", "Pop-ups", "Wisp, the Automaton, the Summoning Eye - nothing dimmed", "bell", POPUPS, null, null)) return;
         int outer = curIndent;
         curIndent = outer + 9;
-        fishingRows(rows, cfg);
         ghostRows(rows, cfg);
         automatonRows(rows, cfg);
         eyeRows(rows, cfg);
+        fishingPopRows(rows, cfg);
         curIndent = outer;
+    }
+
+    /**
+     * The Ender Dragon's Egg: a card to try it from, and nothing else (the user, 2026-11-13). It has no switch and no
+     * settings because real dragons are not detected yet - and it says so, so nobody waits for it at the altar.
+     */
+    private void dragonRows(List<Row> rows) {
+        PatternConfig cfg = host.config();
+        if (!group(rows, "dragon", "Ender Dragons - The Egg", "The egg knocks from inside, then breaks on your drop", "dragon_egg", DRAGON,
+                cfg.dragonAnimation, () -> { cfg.dragonAnimation = !cfg.dragonAnimation; cfg.save(); })) return;
+        rows.add(new NoticeRow("Real dragons are not detected yet - that comes in a later update. Try it now."));
+        rows.add(new SectionRow("The endings"));
+        rows.add(toggle("Show the price", cfg.dragonPrice, () -> cfg.dragonPrice = !cfg.dragonPrice, cfg));
+        rows.add(new SliderRow("dragon_volume", "Volume", cfg.dragonVolume, 0, 150, 5, v -> cfg.dragonVolume = v, v -> v + "%"));
+        speedRow(rows, "dragon_speed", cfg.dragonSpeed, v -> cfg.dragonSpeed = v);
+        shakeRow(rows, "dragon_shake", cfg.dragonShake, v -> cfg.dragonShake = v);
+        bustsRow(rows, cfg.dragonBusts, v -> cfg.dragonBusts = v, cfg);
+        tryRows(rows, "dragon", names(com.butcher.anim.EggTimeline.Drop.values()), n -> switch (n) {
+            case "BUST" -> "No rare drop";
+            case "DRAGON_ARMOR" -> "An armour piece";
+            case "PET_EPIC" -> "Ender Dragon pet (Epic)";
+            case "PET_LEGENDARY" -> "Ender Dragon pet (Legendary)";
+            default -> com.butcher.anim.EggTimeline.Drop.valueOf(n).title;
+        });
     }
 
     private void automatonRows(List<Row> rows, PatternConfig cfg) {
@@ -638,10 +761,24 @@ public final class MenuView {
         speedRow(rows, "popup_speed_a", cfg.popupSpeed, v -> cfg.popupSpeed = v);
         List<String> parts = new ArrayList<>();
         for (com.butcher.detect.AutomatonDrops.Part p : com.butcher.detect.AutomatonDrops.PARTS) parts.add(p.id());
+        parts.add("SEVERAL");
         tryRows(rows, "automaton", parts, n -> {
+            if (n.equals("SEVERAL")) return "Three at once";
             for (com.butcher.detect.AutomatonDrops.Part p : com.butcher.detect.AutomatonDrops.PARTS) if (p.id().equals(n)) return p.name();
             return n;
         });
+    }
+
+    private void fishingPopRows(List<Row> rows, PatternConfig cfg) {
+        if (!group(rows, "fishing_pops", "Fishing drops", "The Lucky Clover Core (Carrot King)", "lily_pad", FIN, cfg.cloverPopup, () -> {
+            cfg.cloverPopup = !cfg.cloverPopup;
+            cfg.save();
+        })) return;
+        rows.add(new NoticeRow("A four-leaf clover grows out of the water a leaf at a time."));
+        rows.add(new NoticeRow("On the fishing volume (Fin's)."));
+        speedRow(rows, "popup_speed_f", cfg.popupSpeed, v -> cfg.popupSpeed = v);
+        tryRows(rows, "fishing_pops", names(com.butcher.detect.FishingPopupDrops.Drop.values()),
+                n -> com.butcher.detect.FishingPopupDrops.Drop.valueOf(n).title);
     }
 
     private void eyeRows(List<Row> rows, PatternConfig cfg) {
@@ -692,7 +829,10 @@ public final class MenuView {
         speedRow(rows, "fishing_speed", cfg.fishingSpeed, v -> cfg.fishingSpeed = v);
         List<String> fin = new ArrayList<>(names(com.butcher.detect.SharkDrops.Drop.values()));
         fin.add(0, "BUST");
+        // A legendary Megalodon no longer drops (SkyBlock 0.28): still read off an old line, not offered here.
+        fin.remove("MEGALODON_LEGENDARY");
         tryRows(rows, "shark", fin, n -> switch (n) {
+            case "MEGALODON_COMMON" -> "Common Megalodon";
             case "MEGALODON_EPIC" -> "Epic Megalodon";
             case "MEGALODON_LEGENDARY" -> "Legendary Megalodon";
             default -> com.butcher.detect.SharkDrops.Drop.valueOf(n).title;
@@ -708,6 +848,85 @@ public final class MenuView {
         speedRow(rows, "ghost_speed", cfg.ghostSpeed, v -> cfg.ghostSpeed = v);
         tryRows(rows, "ghost", names(com.butcher.detect.GhostDrops.Drop.values()),
                 n -> com.butcher.detect.GhostDrops.Drop.valueOf(n).title);
+    }
+
+    /** Fishing: lava and water, each its own card inside it (the user, 2026-11-13). */
+    private void fishingGroup(List<Row> rows, PatternConfig cfg) {
+        if (!group(rows, "angling", "Fishing", "Lava: Eruption. Water: the Wiki Tiki, the Titanoboa, Fin", "fishing_rod", FISHING, null, null)) return;
+        int outer = curIndent;
+        curIndent = outer + 9;
+        lavaRows(rows, cfg);
+        tikiRows(rows);
+        boaRows(rows);
+        fishingRows(rows, cfg);
+        curIndent = outer;
+    }
+
+    /** Water fishing is SkyMaxx's (by Rachie, merged): off when the standalone mod is installed, and the card says so. */
+    private boolean waterOff(List<Row> rows) {
+        if (host.water() != null) return false;
+        rows.add(new NoticeRow(host.standaloneSkyMaxx()
+                ? "The SkyMaxx mod is installed, so this stays off. Remove it to play it from here."
+                : "Not available."));
+        return true;
+    }
+
+    /** A water fishing switch: flips it and saves SkyMaxx's own settings. */
+    private ToggleRow waterToggle(String label, boolean value, Runnable flip, com.butcher.skymaxx.config.TikiConfig t) {
+        return new ToggleRow(label, value, () -> {
+            flip.run();
+            t.save();
+        });
+    }
+
+    private void tikiRows(List<Row> rows) {
+        com.butcher.skymaxx.config.TikiConfig t = host.water();
+        if (!group(rows, "tiki", "Wiki Tiki - The Totem", "Four masks; the top one is the drop", "jack_o_lantern", TIKI,
+                t == null ? null : t.tikiEnabled, t == null ? null : () -> { t.tikiEnabled = !t.tikiEnabled; t.save(); })) return;
+        if (waterOff(rows)) return;
+        rows.add(new NoticeRow("Made by Rachie (SkyMaxx). Two at once play side by side."));
+        rows.add(new SectionRow("What plays it"));
+        rows.add(waterToggle("Only my own Wiki Tikis", t.tikiOwnCatchesOnly, () -> t.tikiOwnCatchesOnly = !t.tikiOwnCatchesOnly, t));
+        rows.add(new SectionRow("Hiding the drop"));
+        rows.add(new SliderRow("tiki_hide", "Hide and mute below", (int) Math.round(t.muteFromHealth / 1e6), 0,
+                (int) (com.butcher.skymaxx.config.TikiConfig.TIKI_MAX_HEALTH / 1e6), 1, v -> t.muteFromHealth = v * 1e6, v -> v == 0 ? "Off" : v + "M HP"));
+        rows.add(new SectionRow("The totem"));
+        rows.add(new SliderRow("tiki_dark", "Background darkness", Math.round(t.scrimStrength * 100), 0, 100, 5,
+                v -> t.scrimStrength = v / 100f, v -> v + "%"));
+        waterSound(rows, t, "tiki");
+        tryRows(rows, "tiki", com.butcher.skymaxx.WaterTries.TIKI, com.butcher.skymaxx.WaterTries::tikiTitle);
+    }
+
+    private void boaRows(List<Row> rows) {
+        com.butcher.skymaxx.config.TikiConfig t = host.water();
+        if (!group(rows, "boa", "Titanoboa - The Rifle", "A rifle shoots the snake down to its drop", "kelp", BOA,
+                t == null ? null : t.titanoboaEnabled, t == null ? null : () -> { t.titanoboaEnabled = !t.titanoboaEnabled; t.save(); })) return;
+        if (waterOff(rows)) return;
+        rows.add(new NoticeRow("Made by Rachie (SkyMaxx). Two at once play side by side."));
+        rows.add(new SectionRow("What plays it"));
+        rows.add(waterToggle("Only my own Titanoboas", t.titanoboaOwnCatchesOnly,
+                () -> t.titanoboaOwnCatchesOnly = !t.titanoboaOwnCatchesOnly, t));
+        rows.add(new SectionRow("Hiding the drop"));
+        rows.add(new SliderRow("boa_hide", "Hide and mute below", (int) Math.round(t.titanoboaMuteFromHealth / 1e6), 0,
+                (int) (com.butcher.skymaxx.config.TikiConfig.TITANOBOA_MAX_HEALTH / 1e6), 1, v -> t.titanoboaMuteFromHealth = v * 1e6, v -> v == 0 ? "Off" : v + "M HP"));
+        rows.add(new SectionRow("The rifle"));
+        rows.add(new SliderRow("boa_pace", "Speed", Math.round(t.boaPace * 100), 60, Math.round(com.butcher.skymaxx.config.TikiConfig.BOA_PACE_MAX * 100), 10,
+                v -> t.boaPace = v / 100f, v -> v + "%"));
+        rows.add(new SliderRow("boa_dark", "Background darkness", Math.round(t.boaScrimStrength * 100), 0, 100, 5,
+                v -> t.boaScrimStrength = v / 100f, v -> v + "%"));
+        waterSound(rows, t, "boa");
+        tryRows(rows, "boa", com.butcher.skymaxx.WaterTries.BOA, com.butcher.skymaxx.WaterTries::boaTitle);
+    }
+
+    /** The settings both water animations share: their sound. Shown on each card, the same values. */
+    private void waterSound(List<Row> rows, com.butcher.skymaxx.config.TikiConfig t, String id) {
+        rows.add(new SectionRow("Shared by the Wiki Tiki and the Titanoboa"));
+        rows.add(new SliderRow(id + "_volume", "Volume", Math.round(t.volume * 100), 0, 100, 5, v -> t.volume = v / 100f, v -> v + "%"));
+        rows.add(waterToggle("Tribal drums", t.drumsEnabled, () -> t.drumsEnabled = !t.drumsEnabled, t));
+        if (t.drumsEnabled) {
+            rows.add(new SliderRow(id + "_drums", "Drum volume", Math.round(t.drumVolume * 100), 0, 100, 5,
+                    v -> t.drumVolume = v / 100f, v -> v + "%"));
+        }
     }
 
     private void lavaRows(List<Row> rows, PatternConfig cfg) {
@@ -730,19 +949,41 @@ public final class MenuView {
         speedRow(rows, "lava_speed", cfg.lavaSpeed, v -> cfg.lavaSpeed = v);
         shakeRow(rows, "lava_shake", cfg.lavaShake, v -> cfg.lavaShake = v);
         bustsRow(rows, cfg.lavaBusts, v -> cfg.lavaBusts = v, cfg);
-        tryRows(rows, "lava", names(com.butcher.anim.EruptionTimeline.Drop.values()),
-                n -> com.butcher.anim.EruptionTimeline.Drop.valueOf(n).title);
+        List<String> lava = new ArrayList<>(names(com.butcher.anim.EruptionTimeline.Drop.values()));
+        lava.add("DOUBLE");
+        tryRows(rows, "lava", lava, n -> n.equals("DOUBLE") ? "A double (two at once)"
+                : com.butcher.anim.EruptionTimeline.Drop.valueOf(n).title);
+    }
+
+
+    /** Floor VII and Master Mode Floor VII: Necron's Chest, for the rare drops of a Bedrock Chest you open. */
+    private void dungeonRows(List<Row> rows, PatternConfig cfg) {
+        if (!group(rows, "dungeon", "Floor VII - Necron's Chest", "The Handle, the scrolls, the Dark Claymore, the Necron Dye", "chest", DUNGEON,
+                cfg.dungeonAnimation, () -> { cfg.dungeonAnimation = !cfg.dungeonAnimation; cfg.save(); })) return;
+        rows.add(new NoticeRow("Plays when one of them reaches your inventory from a chest you open."));
+        rows.add(new SectionRow("The endings"));
+        rows.add(toggle("Drop banner (RARE DROP! and up)", cfg.dungeonBanner, () -> cfg.dungeonBanner = !cfg.dungeonBanner, cfg));
+        rows.add(toggle("Show the price", cfg.dungeonPrice, () -> cfg.dungeonPrice = !cfg.dungeonPrice, cfg));
+        rows.add(new SliderRow("dungeon_volume", "Volume", cfg.dungeonVolume, 0, 150, 5, v -> cfg.dungeonVolume = v, v -> v + "%"));
+        speedRow(rows, "dungeon_speed", cfg.dungeonSpeed, v -> cfg.dungeonSpeed = v);
+        shakeRow(rows, "dungeon_shake", cfg.dungeonShake, v -> cfg.dungeonShake = v);
+        List<String> outcomes = new ArrayList<>();
+        for (com.butcher.anim.SlayerTimeline.Drop d : com.butcher.anim.SlayerTimeline.Drop.values()) {
+            if (d.win() && d.from(com.butcher.anim.SlayerTimeline.Boss.NECRON)) outcomes.add(d.name());
+        }
+        tryRows(rows, "dungeon", outcomes, n -> com.butcher.anim.SlayerTimeline.Drop.valueOf(n).title);
     }
 
     /** The slayers: one card, each boss its own card inside it. */
     private void slayerRows(List<Row> rows, PatternConfig cfg) {
-        if (!group(rows, "slayers", "Slayers", com.butcher.Maintenance.SERAPH ? "The Grave, the Cocoon, Hellion (the Seraph's Glyph is on its way)"
-                : "The Grave, the Cocoon, Hellion and the Seraph's Glyph", "diamond_sword", SLAYERS, null, null)) return;
+        if (!group(rows, "slayers", "Slayers", com.butcher.Maintenance.SERAPH ? "The Grave, the Cocoon, the Hunt, Hellion (the Glyph is on its way)"
+                : "The Grave, the Cocoon, the Hunt, Hellion and the Seraph's Glyph", "diamond_sword", SLAYERS, null, null)) return;
         curIndent = 0;
         int outer = curIndent;
         curIndent = outer + 9;
         revTaraRows(rows, cfg, com.butcher.anim.SlayerTimeline.Boss.REVENANT);
         revTaraRows(rows, cfg, com.butcher.anim.SlayerTimeline.Boss.TARANTULA);
+        revTaraRows(rows, cfg, com.butcher.anim.SlayerTimeline.Boss.SVEN);
         if (group(rows, "blaze", "Inferno Demonlord - Hellion", "Every kill of your own tier IV Demonlord", "blaze_rod", BLAZE, cfg.blazeAnimation,
                 () -> { cfg.blazeAnimation = !cfg.blazeAnimation; cfg.save(); })) {
             rows.add(new NoticeRow("Tier IV only."));
@@ -784,33 +1025,99 @@ public final class MenuView {
         curIndent = outer;
     }
 
-    /** The Revenant's Grave or the Tarantula's Cocoon: the same settings, each its own. */
+    /** The Revenant's Grave, the Tarantula's Cocoon or Sven's Den: the same settings, each its own. */
     private void revTaraRows(List<Row> rows, PatternConfig cfg, com.butcher.anim.SlayerTimeline.Boss boss) {
-        boolean rev = boss == com.butcher.anim.SlayerTimeline.Boss.REVENANT;
         String key = boss.key;
-        boolean on = rev ? cfg.revAnimation : cfg.taraAnimation;
-        if (!group(rows, key, rev ? "Revenant Horror - The Grave" : "Tarantula Broodfather - The Cocoon",
-                "Every kill of your own tier V boss", rev ? "zombie_head" : "string", rev ? REVENANT : TARANTULA, on,
-                () -> { if (rev) cfg.revAnimation = !cfg.revAnimation; else cfg.taraAnimation = !cfg.taraAnimation; cfg.save(); })) return;
-        rows.add(new NoticeRow(rev ? "Tier V. Tier IV plays only for the Matcha Dye." : "Tier V. Tier IV plays only for the Brick Red Dye."));
+        Slayer s = Slayer.of(boss, cfg);
+        String title = switch (boss) {
+            case REVENANT -> "Revenant Horror - The Grave";
+            case TARANTULA -> "Tarantula Broodfather - The Cocoon";
+            case SVEN -> "Sven Packmaster - The Hunt";
+            case NECRON -> throw new IllegalArgumentException("Necron's Chest has its own card");
+        };
+        String icon = switch (boss) {
+            case REVENANT -> "zombie_head";
+            case TARANTULA -> "string";
+            case SVEN -> "bone";
+            case NECRON -> "chest";
+        };
+        int accent = switch (boss) {
+            case REVENANT -> REVENANT;
+            case TARANTULA -> TARANTULA;
+            case SVEN -> SVEN;
+            case NECRON -> DUNGEON;
+        };
+        String top = boss.top == 5 ? "V" : "IV";
+        if (!group(rows, key, title, "Every kill of your own tier " + top + " boss", icon, accent, s.on.get(),
+                () -> { s.on.set(!s.on.get()); cfg.save(); })) return;
+        rows.add(new NoticeRow(switch (boss) {
+            case REVENANT -> "Tier V. Tier IV plays only for the Matcha Dye.";
+            case TARANTULA -> "Tier V. Tier IV plays only for the Brick Red Dye.";
+            case SVEN -> "Tier V, the Packmaster Soul. Tier IV plays its drops, no busts; lower tiers only the Celeste Dye.";
+            case NECRON -> "";
+        }));
         rows.add(new SectionRow("Hiding the drop"));
-        rows.add(new SliderRow(key + "_hide", "Hide the HUD below", rev ? cfg.revHidePct : cfg.taraHidePct, 0, 30, 1,
-                v -> { if (rev) cfg.revHidePct = v; else cfg.taraHidePct = v; }, v -> v == 0 ? "Off" : v + "% HP"));
+        rows.add(new SliderRow(key + "_hide", "Hide the HUD below", s.hide.get(), 0, 30, 1, s.hide::set, v -> v == 0 ? "Off" : v + "% HP"));
         rows.add(new SectionRow("The endings"));
-        rows.add(toggle("Each big drop its own ending", rev ? cfg.revEndings : cfg.taraEndings,
-                () -> { if (rev) cfg.revEndings = !cfg.revEndings; else cfg.taraEndings = !cfg.taraEndings; }, cfg));
-        rows.add(toggle("Drop banner (RARE DROP! and up)", rev ? cfg.revBanner : cfg.taraBanner,
-                () -> { if (rev) cfg.revBanner = !cfg.revBanner; else cfg.taraBanner = !cfg.taraBanner; }, cfg));
-        rows.add(toggle("Show the price", rev ? cfg.revPrice : cfg.taraPrice,
-                () -> { if (rev) cfg.revPrice = !cfg.revPrice; else cfg.taraPrice = !cfg.taraPrice; }, cfg));
-        rows.add(new SliderRow(key + "_volume", "Volume", rev ? cfg.revVolume : cfg.taraVolume, 0, 150, 5,
-                v -> { if (rev) cfg.revVolume = v; else cfg.taraVolume = v; }, v -> v + "%"));
-        speedRow(rows, key + "_speed", rev ? cfg.revSpeed : cfg.taraSpeed, v -> { if (rev) cfg.revSpeed = v; else cfg.taraSpeed = v; });
-        shakeRow(rows, key + "_shake", rev ? cfg.revShake : cfg.taraShake, v -> { if (rev) cfg.revShake = v; else cfg.taraShake = v; });
-        bustsRow(rows, rev ? cfg.revBusts : cfg.taraBusts, v -> { if (rev) cfg.revBusts = v; else cfg.taraBusts = v; }, cfg);
+        rows.add(toggle("Each big drop its own ending", s.endings.get(), () -> s.endings.set(!s.endings.get()), cfg));
+        rows.add(toggle("Drop banner (RARE DROP! and up)", s.banner.get(), () -> s.banner.set(!s.banner.get()), cfg));
+        rows.add(toggle("Show the price", s.price.get(), () -> s.price.set(!s.price.get()), cfg));
+        rows.add(new SliderRow(key + "_volume", "Volume", s.volume.get(), 0, 150, 5, s.volume::set, v -> v + "%"));
+        speedRow(rows, key + "_speed", s.speed.get(), s.speed::set);
+        shakeRow(rows, key + "_shake", s.shake.get(), s.shake::set);
+        bustsRow(rows, s.busts.get(), s.busts::set, cfg);
         List<String> outcomes = new ArrayList<>();
         for (com.butcher.anim.SlayerTimeline.Drop d : com.butcher.anim.SlayerTimeline.Drop.values()) if (d.from(boss)) outcomes.add(d.name());
         tryRows(rows, key, outcomes, n -> com.butcher.anim.SlayerTimeline.Drop.valueOf(n).title);
+    }
+
+    /** One slayer boss's settings, read and written through one place. */
+    private record Slayer(Flag on, Flag endings, Flag banner, Flag price, Num hide, Num volume, Num speed, Num shake, Num busts) {
+        interface Flag {
+            boolean get();
+
+            void set(boolean v);
+        }
+
+        interface Num {
+            int get();
+
+            void set(int v);
+        }
+
+        static Flag flag(java.util.function.BooleanSupplier g, java.util.function.Consumer<Boolean> s) {
+            return new Flag() {
+                public boolean get() { return g.getAsBoolean(); }
+
+                public void set(boolean v) { s.accept(v); }
+            };
+        }
+
+        static Num num(java.util.function.IntSupplier g, IntConsumer s) {
+            return new Num() {
+                public int get() { return g.getAsInt(); }
+
+                public void set(int v) { s.accept(v); }
+            };
+        }
+
+        static Slayer of(com.butcher.anim.SlayerTimeline.Boss boss, PatternConfig c) {
+            return switch (boss) {
+                case REVENANT -> new Slayer(flag(() -> c.revAnimation, v -> c.revAnimation = v), flag(() -> c.revEndings, v -> c.revEndings = v),
+                        flag(() -> c.revBanner, v -> c.revBanner = v), flag(() -> c.revPrice, v -> c.revPrice = v),
+                        num(() -> c.revHidePct, v -> c.revHidePct = v), num(() -> c.revVolume, v -> c.revVolume = v),
+                        num(() -> c.revSpeed, v -> c.revSpeed = v), num(() -> c.revShake, v -> c.revShake = v), num(() -> c.revBusts, v -> c.revBusts = v));
+                case TARANTULA -> new Slayer(flag(() -> c.taraAnimation, v -> c.taraAnimation = v), flag(() -> c.taraEndings, v -> c.taraEndings = v),
+                        flag(() -> c.taraBanner, v -> c.taraBanner = v), flag(() -> c.taraPrice, v -> c.taraPrice = v),
+                        num(() -> c.taraHidePct, v -> c.taraHidePct = v), num(() -> c.taraVolume, v -> c.taraVolume = v),
+                        num(() -> c.taraSpeed, v -> c.taraSpeed = v), num(() -> c.taraShake, v -> c.taraShake = v), num(() -> c.taraBusts, v -> c.taraBusts = v));
+                case SVEN -> new Slayer(flag(() -> c.svenAnimation, v -> c.svenAnimation = v), flag(() -> c.svenEndings, v -> c.svenEndings = v),
+                        flag(() -> c.svenBanner, v -> c.svenBanner = v), flag(() -> c.svenPrice, v -> c.svenPrice = v),
+                        num(() -> c.svenHidePct, v -> c.svenHidePct = v), num(() -> c.svenVolume, v -> c.svenVolume = v),
+                        num(() -> c.svenSpeed, v -> c.svenSpeed = v), num(() -> c.svenShake, v -> c.svenShake = v), num(() -> c.svenBusts, v -> c.svenBusts = v));
+            case NECRON -> throw new IllegalArgumentException("Necron's Chest has its own card");
+            };
+        }
     }
 
     /** "Screen shake": % of what the animation was built with; 0 is none. */
@@ -831,6 +1138,24 @@ public final class MenuView {
                 () -> { set.accept((v + 2) % 3); cfg.save(); }));
         if (v == 1) rows.add(new NoticeRow("Busts skip to their ending."));
         if (v == 2) rows.add(new NoticeRow("Only wins play."));
+    }
+
+    /**
+     * Diana's seven common creatures (Hunter, Lynxes, Nymph, Bull, Harpy, Gaia Construct, Minotaur): never, only
+     * when their own rare drop comes, or every kill as well - a bust, or the drop when it comes. Only these seven:
+     * the four big creatures have their own switches above.
+     */
+    private void commonRow(List<Row> rows, PatternConfig cfg) {
+        String[] modes = {"Off", "Only drops", "Busts and drops"};
+        int v = !cfg.dianaCommon ? 0 : cfg.dianaCommonBusts ? 2 : 1;
+        IntConsumer set = n -> { cfg.dianaCommon = n != 0; cfg.dianaCommonBusts = n == 2; cfg.save(); };
+        rows.add(new ValueRow("Common creatures", modes[v], v != 0, () -> set.accept((v + 1) % 3), () -> set.accept((v + 2) % 3)));
+        rows.add(new NoticeRow(switch (v) {
+            case 0 -> "Hunter, Lynxes, Nymph, Bull, Harpy, Gaia, Minotaur never play.";
+            case 1 -> "Hunter, Lynxes, Nymph, Bull, Harpy, Gaia, Minotaur: only their own rare drop.";
+            default -> "Every kill of yours plays: a bust, or the drop when it comes.";
+        }));
+        if (v == 2 && cfg.dianaBusts == 2) rows.add(new NoticeRow("Busts is set to None below, so only their drops play."));
     }
 
     /** "Try it": pick an outcome, then play it - the same cutscene a real drop gets, never counted in the stats. */
@@ -866,9 +1191,7 @@ public final class MenuView {
         return switch (pick) {
             case "RANDOM" -> "Random (real odds)";
             case "DWARVEN_OS" -> "Dwarven O's";
-            case "PET_RARE" -> "Rare pet";
-            case "PET_EPIC" -> "Epic pet";
-            case "PET_LEGENDARY" -> "Legendary pet";
+            case "PET_COMMON" -> "Pet (common, the only rarity since 0.28)";
             default -> "Gemstones";
         };
     }
@@ -916,11 +1239,24 @@ public final class MenuView {
         soundSlider(rows, "snd_nucleus", "Crystal Nucleus", NUCLEUS, cfg.nucleusVolume, v -> cfg.nucleusVolume = v);
         soundSlider(rows, "snd_diana", "Diana - The Chopping Block", DIANA, cfg.dianaVolume, v -> cfg.dianaVolume = v);
         soundSlider(rows, "snd_lava", "Lava fishing - Eruption", LAVA, cfg.lavaVolume, v -> cfg.lavaVolume = v);
+        if (!com.butcher.Maintenance.DRAGON) {
+            soundSlider(rows, "snd_dragon", "Ender Dragons - The Egg", DRAGON, cfg.dragonVolume, v -> cfg.dragonVolume = v);
+        }
         soundSlider(rows, "snd_rev", "Revenant Horror - The Grave", REVENANT, cfg.revVolume, v -> cfg.revVolume = v);
         soundSlider(rows, "snd_tara", "Tarantula Broodfather - The Cocoon", TARANTULA, cfg.taraVolume, v -> cfg.taraVolume = v);
+        soundSlider(rows, "snd_sven", "Sven Packmaster - The Hunt", SVEN, cfg.svenVolume, v -> cfg.svenVolume = v);
+        soundSlider(rows, "snd_dungeon", "Floor VII - Necron's Chest", DUNGEON, cfg.dungeonVolume, v -> cfg.dungeonVolume = v);
         soundSlider(rows, "snd_blaze", "Inferno Demonlord - Hellion", BLAZE, cfg.blazeVolume, v -> cfg.blazeVolume = v);
         if (!com.butcher.Maintenance.SERAPH) {
             soundSlider(rows, "snd_seraph", "Voidgloom Seraph - The Seraph's Glyph", SERAPH, cfg.seraphVolume, v -> cfg.seraphVolume = v);
+        }
+        if (host.water() != null) {
+            com.butcher.skymaxx.config.TikiConfig t = host.water();
+            int before = curAccent;
+            curAccent = TIKI;
+            rows.add(new SliderRow("snd_water", "Wiki Tiki and Titanoboa", Math.round(t.volume * 100), 0, 100, 5,
+                    v -> t.volume = v / 100f, v -> v + "%"));
+            curAccent = before;
         }
         soundSlider(rows, "snd_fishing", "Fishing Festival - Fin", FIN, cfg.fishingVolume, v -> cfg.fishingVolume = v);
         soundSlider(rows, "snd_ghost", "Dwarven Mines Ghosts - Wisp", WISP, cfg.ghostVolume, v -> cfg.ghostVolume = v);
@@ -988,7 +1324,9 @@ public final class MenuView {
         rows.add(new ValueRow("During a cutscene", corners[corner], corner != 0,
                 () -> { cfg.gameplayCorner = (corner + 1) % corners.length; cfg.save(); },
                 () -> { cfg.gameplayCorner = (corner + corners.length - 1) % corners.length; cfg.save(); }));
-        if (corner != 0) {
+        rows.add(toggle("Animation in the corner instead", cfg.gameplaySwap, () -> cfg.gameplaySwap = !cfg.gameplaySwap, cfg));
+        rows.add(new NoticeRow("Swaps them: the game stays full screen, the animation plays small in the corner."));
+        if (corner != 0 || cfg.gameplaySwap) {
             rows.add(new SliderRow("gp_size", "Window size", cfg.gameplaySize, 50, 200, 10, v -> cfg.gameplaySize = v, v -> v + "%"));
         }
         rows.add(new SliderRow("bg_dim", "Background dim", cfg.backgroundDim, 0, 100, 5, v -> cfg.backgroundDim = v,
@@ -1027,9 +1365,11 @@ public final class MenuView {
                         : String.format("1 in %,d", st.kills / Math.max(1, st.pets())), DIM));
             }
             rows.add(new SectionRow("Pets"));
-            rows.add(new StatRow("Legendary", Integer.toString(st.petsLegendary), 0xFFFFAA00));
-            rows.add(new StatRow("Epic", Integer.toString(st.petsEpic), 0xFFC860E8));
-            rows.add(new StatRow("Rare", Integer.toString(st.petsRare), 0xFF7A96FF));
+            rows.add(new StatRow("Common", Integer.toString(st.petsCommon), 0xFFFFFFFF));
+            // The rarities that stopped dropping in SkyBlock 0.28: shown only to someone who has one.
+            if (st.petsLegendary > 0) rows.add(new StatRow("Legendary", Integer.toString(st.petsLegendary), 0xFFFFAA00));
+            if (st.petsEpic > 0) rows.add(new StatRow("Epic", Integer.toString(st.petsEpic), 0xFFC860E8));
+            if (st.petsRare > 0) rows.add(new StatRow("Rare", Integer.toString(st.petsRare), 0xFF7A96FF));
             rows.add(new SectionRow("Everything else"));
             rows.add(new StatRow("Scathas killed", String.format("%,d", st.kills), TEXT));
             rows.add(new StatRow("Cutscenes played", String.format("%,d", st.cutscenes), DIM));
@@ -1067,7 +1407,7 @@ public final class MenuView {
             rows.add(new SectionRow("Drops"));
             String[][] drops = {
                     {"Shimmering Wool", "FFAA00"}, {"Manti-core", "FFAA00"}, {"Minos Relic", "C860E8"}, {"Chimera I", "FF55FF"},
-                    {"Mythological Dye", "FFAA00"}, {"Fateful Stinger", "FFAA00"}, {"Crown of Greed", "FFAA00"}, {"Brain Food", "C860E8"}};
+                    {"Mythological Dye", "FFAA00"}, {"Fateful Stinger", "FFAA00"}, {"Crown of Greed", "FFAA00"}, {"Looting VII", "FF55FF"}, {"Brain Food", "C860E8"}};
             for (String[] dr : drops) {
                 rows.add(new StatRow(dr[0], Integer.toString(st.dianaDropCount(dr[0])), 0xFF000000 | Integer.parseInt(dr[1], 16)));
             }
@@ -1087,6 +1427,8 @@ public final class MenuView {
                 slayerTitles(com.butcher.anim.SlayerTimeline.Boss.REVENANT));
         sourceGroup(rows, st, "tarantula", "Tarantula Broodfather", "string", TARANTULA, "kill", "Bosses killed",
                 slayerTitles(com.butcher.anim.SlayerTimeline.Boss.TARANTULA));
+        sourceGroup(rows, st, "sven", "Sven Packmaster", "bone", SVEN, "kill", "Bosses killed",
+                slayerTitles(com.butcher.anim.SlayerTimeline.Boss.SVEN));
         sourceGroup(rows, st, "blaze", "Inferno Demonlord IV", "blaze_rod", BLAZE, "kill", "Bosses killed",
                 titles(com.butcher.anim.HellionTimeline.Drop.values()));
         if (!com.butcher.Maintenance.SERAPH) {
@@ -1095,6 +1437,13 @@ public final class MenuView {
         }
         sourceGroup(rows, st, "lava", "Lava fishing", "magma_cream", LAVA, "kill", "Rare creatures killed",
                 titles(com.butcher.anim.EruptionTimeline.Drop.values()));
+        waterStatsRows(rows);
+        // Necron's Chest plays only for a drop, so there is no dry streak to keep: its drops, counted.
+        List<String> chest = new ArrayList<>();
+        for (com.butcher.anim.SlayerTimeline.Drop d : com.butcher.anim.SlayerTimeline.Drop.values()) {
+            if (d.win() && d.boss == com.butcher.anim.SlayerTimeline.Boss.NECRON) chest.add(0, d.title);
+        }
+        tallyGroup(rows, st, "dungeon", "Floor VII - Necron's Chest", "chest", DUNGEON, chest);
         sourceGroup(rows, st, "shark", "Great White Sharks", "tropical_fish", FIN, "shark", "Sharks killed",
                 titles(com.butcher.detect.SharkDrops.Drop.values()));
         if (group(rows, "stats-ghost", "Dwarven Mines Ghosts", ghostTotal(st) + (ghostTotal(st) == 1 ? " drop" : " drops") + " so far", "ghast_tear", WISP, null, null)) {
@@ -1113,6 +1462,7 @@ public final class MenuView {
         for (com.butcher.detect.AutomatonDrops.Part p : com.butcher.detect.AutomatonDrops.PARTS) parts.add(p.name());
         tallyGroup(rows, st, "automaton", "The Automaton", "comparator", AUTOMATON, parts);
         tallyGroup(rows, st, "eye", "Summoning Eye", "ender_eye", EYE, List.of("Awakened Summoning Eye", "Summoning Eye"));
+        tallyGroup(rows, st, "fishing_pops", "Fishing drops", "lily_pad", FIN, List.of(titles(com.butcher.detect.FishingPopupDrops.Drop.values())));
         tallyGroup(rows, st, "garden", "The Garden", "wheat", GARDEN, List.of());
     }
 
@@ -1157,6 +1507,40 @@ public final class MenuView {
         rows.add(new StatRow(killWord, String.format("%,d", s.kills), DIM));
         if (s.kills == 0) rows.add(new NoticeRow("Nothing yet. Only real kills are counted; Try it never is."));
         rows.add(resetButton(id, "Reset these stats", () -> st.resetSource(key)));
+    }
+
+    /** The Wiki Tiki's and the Titanoboa's counts: SkyMaxx's own, kept in its own file. */
+    private void waterStatsRows(List<Row> rows) {
+        com.butcher.skymaxx.config.TikiStats w = host.waterStats();
+        if (w == null) return;
+        if (group(rows, "stats-tiki", "Wiki Tikis", streak(w.dryStreak, "kill", "since a drop"), "jack_o_lantern", TIKI, null, null)) {
+            rows.add(new SectionRow("The dry streak"));
+            rows.add(new HeroRow(w.dryStreak, "kills since a drop"));
+            rows.add(new StatRow("Worst it has been", Integer.toString(w.worstDryStreak), DIM));
+            rows.add(new SectionRow("Drops"));
+            rows.add(new StatRow("Aquamarine Dye", Integer.toString(w.dyesDropped), 0xFF55FFFF));
+            rows.add(new StatRow("Tiki Mask", Integer.toString(w.counted(com.butcher.skymaxx.config.DropItem.TIKI_MASK)), TEXT));
+            rows.add(new StatRow("Troubled Bubble", Integer.toString(w.bubblesDropped), TEXT));
+            rows.add(new StatRow("Bobbin' Scriptures", Integer.toString(w.scripturesDropped), TEXT));
+            rows.add(new SectionRow("Everything else"));
+            rows.add(new StatRow("Wiki Tikis killed", String.format("%,d", w.kills + w.unrevealedKills), DIM));
+            rows.add(new StatRow("Reached the fourth mask", String.format("%,d", w.reachedFinalReel), DIM));
+            rows.add(resetButton("stats-tiki", "Reset Wiki Tiki stats", () -> { w.reset(); w.save(); }));
+        }
+        if (group(rows, "stats-boa", "Titanoboas", streak(w.boaDryStreak, "kill", "since a drop"), "kelp", BOA, null, null)) {
+            rows.add(new SectionRow("The dry streak"));
+            rows.add(new HeroRow(w.boaDryStreak, "kills since a drop"));
+            rows.add(new StatRow("Worst it has been", Integer.toString(w.boaWorstDryStreak), DIM));
+            rows.add(new SectionRow("Drops"));
+            rows.add(new StatRow("Aquamarine Dye", Integer.toString(w.boaDyesDropped), 0xFF55FFFF));
+            rows.add(new StatRow("Snake Eyes", Integer.toString(w.snakeEyesDropped), TEXT));
+            rows.add(new StatRow("Titanoboa Shed", Integer.toString(w.shedsDropped), TEXT));
+            rows.add(new StatRow("Bobbin' Scriptures", Integer.toString(w.boaScripturesDropped), TEXT));
+            rows.add(new StatRow("Condensed Lily Pad", Integer.toString(w.lilyPadsDropped), TEXT));
+            rows.add(new SectionRow("Everything else"));
+            rows.add(new StatRow("Titanoboas killed", String.format("%,d", w.boaKills + w.boaUnrevealedKills), DIM));
+            rows.add(resetButton("stats-boa", "Reset Titanoboa stats", () -> { w.resetTitanoboa(); w.save(); }));
+        }
     }
 
     /** "312 kills since a pet". */
@@ -1411,6 +1795,35 @@ public final class MenuView {
     }
 
     /** "Label   < Value >": click for the next value, right-click for the one before. */
+    /** {@link #dropdown}: a click opens or shuts it; open, it is lit in the card's colour, as an open card is. */
+    private final class DropdownRow extends Row {
+        final String id, label, summary;
+
+        DropdownRow(String id, String label, String summary) { this.id = id; this.label = label; this.summary = summary; }
+
+        @Override int height() { return 20; }
+
+        @Override
+        void draw(Draw d, int x, int y, int w, int mx, int my) {
+            boolean open = isOpen(id), hover = within(mx, my, x, y, x + w, y + height());
+            int h = height();
+            d.fill(x, y, x + w, y + h, open ? withAlpha(accent, 0x22) : hover ? ROW_HOVER : ROW);
+            outline(d, x, y, w, h, open ? withAlpha(accent, 0x90) : hover ? 0x40FFFFFF : 0x18FFFFFF);
+            int right = x + w - 22;
+            String shown = fit(d, summary, w - d.width(label, false) - 44);
+            d.text(shown, right - d.width(shown, false), y + 6, open ? lerpColor(accent, 0xFFFFFFFF, 0.35f) : DIM, false, false);
+            d.text(label, x + 8, y + 6, open || hover ? 0xFFFFFFFF : TEXT, false, false);
+            chevron(d, x + w - 11, y + h / 2, open, open || hover ? accent : DIM);
+        }
+
+        @Override
+        boolean click(double mx, double my, int x, int y, int w) {
+            if (!within(mx, my, x, y, x + w, y + height())) return false;
+            if (!openGroups.remove(id)) openGroups.add(id);
+            return true;
+        }
+    }
+
     private final class ValueRow extends Row {
         final String label, value;
         final boolean lit;
@@ -1696,6 +2109,7 @@ public final class MenuView {
         if (draggingId != null) {
             draggingId = null;
             host.config().save();
+            if (host.water() != null) host.water().save();
             return true;
         }
         return false;

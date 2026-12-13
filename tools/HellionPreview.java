@@ -29,6 +29,7 @@ public final class HellionPreview {
         int fps = Integer.getInteger("fps", 30);
         String van = System.getProperty("vanilla"), skins = System.getProperty("skins");
         Map<String, BufferedImage> tex = new HashMap<>();
+        tex.putAll(com.butcher.render.art.ChristmasArt.textures());
         tex.put(HellionScene.TEX_BLAZE, argb(ImageIO.read(new File(van, "blaze.png"))));
         tex.put(ChopArt.TEX_GLOW, ChopArt.glow());
         for (int i = 0; i < 4; i++) tex.put(HellionScene.TERRACOTTA[i], argb(ImageIO.read(new File(van, HellionScene.TERRACOTTA_VANILLA[i] + ".png"))));

@@ -25,7 +25,8 @@ public final class ChopTest {
         fleece();
         heart();
         midas();
-        glint();
+        pages();
+        overflow();
         banner();
         simple();
         System.out.println(passed + " passed, " + failed + " failed");
@@ -157,8 +158,6 @@ public final class ChopTest {
             check(dark, "seed " + seed + ": the light has drained before the burst");
         }
     }
-
-    // ------------------------------------------------------------------ Chimera I
 
     // ------------------------------------------------------------------ the Fateful Stinger
 
@@ -346,22 +345,92 @@ public final class ChopTest {
         check(tl.total() < 11000, "a cheap drop's ending is under 11 s");
     }
 
-    // ------------------------------------------------------------------ Chimera I
+    // ------------------------------------------------------------------ Chimera I: the page storm
 
-    static void glint() {
-        ChopTimeline tl = new ChopTimeline(Verdict.CHIMERA, Creature.INQUISITOR, 11);
-        com.butcher.anim.GlintEnding e = tl.glint();
-        float worst = 0f;
-        int alive = 0;
-        for (int k = 0; k < com.butcher.anim.GlintEnding.GLYPHS; k++) {
-            float[] q = e.glyph(k, com.butcher.anim.GlintEnding.CONVERGE - 1);
-            if (q == null) continue;
-            alive++;
-            worst = Math.max(worst, (float) Math.sqrt(sq(q[0]) + sq(q[1] - com.butcher.anim.GlintEnding.POINT_Y) + sq(q[2])));
+    static void pages() {
+        for (long seed = 1; seed <= 5; seed++) {
+            ChopTimeline tl = new ChopTimeline(Verdict.CHIMERA, Creature.INQUISITOR, seed);
+            com.butcher.anim.PagesEnding e = tl.pages();
+            boolean none = true;
+            for (int k = 0; k < com.butcher.anim.PagesEnding.PAGES; k++) none &= e.page(k, ChopTimeline.SPLIT) == null;
+            check(none, "no page is out before the burst (seed " + seed + ")");
+            check(e.count() >= com.butcher.anim.PagesEnding.MIN_PAGES && e.count() <= com.butcher.anim.PagesEnding.PAGES,
+                    "the storm's size is in range (" + e.count() + ")");
+            // Every page that is not a stray is at the point the moment before the clap, and gone at it.
+            float worst = 0f;
+            boolean gone = true;
+            int strays = 0;
+            for (int k = 0; k < e.count(); k++) {
+                float[] q = e.page(k, com.butcher.anim.PagesEnding.CLAP - 1);
+                float[] after = e.page(k, com.butcher.anim.PagesEnding.CLAP + 50);
+                if (k >= e.count() - com.butcher.anim.PagesEnding.STRAYS) {
+                    if (after != null) strays++;
+                    continue;
+                }
+                worst = Math.max(worst, (float) Math.sqrt(sq(q[0]) + sq(q[1] - com.butcher.anim.PagesEnding.POINT_Y) + sq(q[2])));
+                gone &= after == null;
+            }
+            check(worst < 0.4f, "every page has been pulled into the point at the clap (" + worst + ", seed " + seed + ")");
+            check(gone, "the pages are the book after the clap (seed " + seed + ")");
+            check(strays == com.butcher.anim.PagesEnding.STRAYS, "the strays drift on after the clap (seed " + seed + ")");
+            // No page jumps: 8 ms apart, never more than a texel and a half, up to the rush.
+            float jump = 0f;
+            for (int k = 0; k < e.count(); k++) {
+                float[] last = null;
+                for (long t = com.butcher.anim.PagesEnding.BURST; t < com.butcher.anim.PagesEnding.CLAP - com.butcher.anim.PagesEnding.RUSH; t += 8) {
+                    float[] q = e.page(k, t);
+                    if (q != null && last != null) jump = Math.max(jump, (float) Math.sqrt(sq(q[0] - last[0]) + sq(q[1] - last[1]) + sq(q[2] - last[2])));
+                    last = q;
+                }
+            }
+            check(jump < 1.5f, "no page jumps (" + jump + ", seed " + seed + ")");
+            // A stray goes on from where it was at the clap, not from somewhere else.
+            float strayJump = 0f;
+            for (int k = e.count() - com.butcher.anim.PagesEnding.STRAYS; k < e.count(); k++) {
+                float[] before = e.page(k, com.butcher.anim.PagesEnding.CLAP - 1), after = e.page(k, com.butcher.anim.PagesEnding.CLAP + 8);
+                strayJump = Math.max(strayJump, (float) Math.sqrt(sq(before[0] - after[0]) + sq(before[1] - after[1]) + sq(before[2] - after[2])));
+            }
+            check(strayJump < 1.5f, "the strays are thrown out from the point, no jump (" + strayJump + ", seed " + seed + ")");
         }
-        check(alive > 0 && worst < 0.3f, "every glyph has spiralled into the point when they meet (" + worst + ")");
-        check(e.drain(com.butcher.anim.GlintEnding.CONVERGE) < 0.01f, "the glint has drained out of the world by then");
-        check(e.glint(0f, 2f, 0f, ChopTimeline.SPLIT) == 0f, "nothing glints before the split");
+        ChopTimeline tl = new ChopTimeline(Verdict.CHIMERA, Creature.INQUISITOR, 11);
+        check(tl.pages().drain(com.butcher.anim.PagesEnding.CLAP) < 0.01f, "the glint has drained out of the world at the clap");
+        check(tl.pages().glint(0f, 2f, 0f, ChopTimeline.SPLIT - 1) == 0f, "nothing glints before the split");
+        check(tl.arrive() > com.butcher.anim.PagesEnding.CLAP && tl.total() < 11000, "the storm is short: the book after the clap, under 11 s");
+    }
+
+    // ------------------------------------------------------------------ Looting VII: the overflow
+
+    static void overflow() {
+        long[] b = com.butcher.anim.OverflowEnding.BEATS;
+        boolean ordered = b[0] > ChopTimeline.SPLIT;
+        for (int k = 1; k < b.length; k++) ordered &= b[k] > b[k - 1];
+        check(ordered && b.length == 7, "seven numerals, in order, all after the split");
+        check(b[3] - b[2] > b[1] - b[0] && b[4] - b[3] < b[2] - b[1], "the climb stalls after III and races after");
+        check(com.butcher.anim.OverflowEnding.CRACK > b[2] && com.butcher.anim.OverflowEnding.CRACK < b[3], "the board cracks in the stall");
+        boolean doubles = true;
+        int sum = 0;
+        for (int k = 0; k < com.butcher.anim.OverflowEnding.COUNTS.length; k++) {
+            sum += com.butcher.anim.OverflowEnding.COUNTS[k];
+            if (k > 0) doubles &= com.butcher.anim.OverflowEnding.COUNTS[k] == 2 * com.butcher.anim.OverflowEnding.COUNTS[k - 1];
+        }
+        check(doubles && sum == com.butcher.anim.OverflowEnding.PIECES, "the pile doubles each beat (" + sum + " pieces)");
+        for (long seed = 1; seed <= 5; seed++) {
+            ChopTimeline tl = new ChopTimeline(Verdict.LOOTING_VII, Creature.SPHINX, seed);
+            com.butcher.anim.OverflowEnding e = tl.overflow();
+            boolean early = true, landed = true, cleared = true;
+            for (int i = 0; i < com.butcher.anim.OverflowEnding.PIECES; i++) {
+                early &= e.piece(i, ChopTimeline.SPLIT) == null && com.butcher.anim.OverflowEnding.launch(i) >= b[com.butcher.anim.OverflowEnding.beat(i)];
+                landed &= com.butcher.anim.OverflowEnding.land(i) < com.butcher.anim.OverflowEnding.SNAP;
+                cleared &= e.piece(i, tl.arrive()) == null;
+            }
+            check(early, "no piece before its beat (seed " + seed + ")");
+            check(landed, "every piece is down before the board snaps (seed " + seed + ")");
+            check(cleared, "the pile is gone when the book is shown (seed " + seed + ")");
+            check(e.book(com.butcher.anim.OverflowEnding.SNAP) == null && e.book(tl.arrive())[1] > 0.99f, "the book comes after the snap");
+            check(tl.blockFall(com.butcher.anim.OverflowEnding.SNAP - 1)[1] == 1f && tl.blockFall(tl.arrive())[1] < 0.01f, "the board goes at the snap");
+        }
+        check(new ChopTimeline(Verdict.LOOTING_VII, Creature.SPHINX, 1).creature() == Creature.SPHINX
+                && Creature.of(Verdict.LOOTING_VII, 3) == Creature.SPHINX, "Looting VII is the Sphinx's");
     }
 
     // ------------------------------------------------------------------ the banner
@@ -371,7 +440,8 @@ public final class ChopTest {
         for (Verdict v : Verdict.values()) {
             ChopTimeline tl = new ChopTimeline(v, Creature.of(v, 1), 1);
             String b = tl.banner();
-            boolean expensive = v == Verdict.RELIC || v == Verdict.SHIMMERING_WOOL || v == Verdict.MANTI_CORE || v == Verdict.CHIMERA || v == Verdict.DYE;
+            boolean expensive = v == Verdict.RELIC || v == Verdict.SHIMMERING_WOOL || v == Verdict.MANTI_CORE || v == Verdict.CHIMERA || v == Verdict.DYE
+                    || v == Verdict.LOOTING_VII;
             right &= expensive == (b != null);
             if (b != null) right &= tl.bannerStamp(tl.arrive()) == null;
         }
@@ -384,7 +454,7 @@ public final class ChopTest {
         boolean plain = true, same = true;
         for (Verdict v : Verdict.values()) {
             ChopTimeline a = new ChopTimeline(v, Creature.of(v, 3), 3).options(true, true, 1f);
-            if (v.win()) plain &= a.ending() == null && !a.unmade() && !a.thinks() && a.total() == 8000 && a.banner() == null;
+            if (v.win()) plain &= a.ending() == null && !a.unmade() && !a.thinks() && a.total() == (a.common() ? 7000 : 8000) && a.banner() == null;
             // Nothing before the split may change with the setting either.
             ChopTimeline b = new ChopTimeline(v, Creature.of(v, 3), 3);
             Recorder ra = new Recorder(), rb = new Recorder();
@@ -396,6 +466,23 @@ public final class ChopTest {
         }
         check(plain, "the plain-endings setting gives every drop the plain ending, and no banner");
         check(same, "and nothing before the split changes with it");
+    }
+
+    // ------------------------------------------------------------------ Looting VII: the seventh rune
+
+
+    /** A canvas that only counts what it is asked to draw. */
+    static final class Counter implements ChopScene.Canvas {
+        int n, items;
+        public void quad(String tex, float ox, float oy, float ux, float uy, float vx, float vy, int u0, int v0, int uw, int vh, int argb) { n++; }
+        public void sprite(String tex, float cx, float cy, float w, float h, float rot, int argb) { n++; }
+        public void line(float x0, float y0, float x1, float y1, float width, int argb) { n++; }
+        public void fill(float x, float y, float w, float h, int argb) { n++; }
+        public void item(float cx, float cy, float size, float alpha, float yaw) { n++; items++; }
+        public void name(float cx, float cy, float scale, int argb, int letters) { n++; }
+        public void text(String text, float cx, float cy, float scale, int argb) { n++; }
+        public String creatureSkin(Creature creature) { return "skin_" + creature; }
+        public String dropSkin() { return "drop"; }
     }
 
     static float sq(float x) { return x * x; }

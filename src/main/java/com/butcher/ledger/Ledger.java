@@ -52,15 +52,32 @@ public final class Ledger {
     }
 
     /** Every grade there is to earn: a single stamp is one, a tiered one each of its tiers. */
+    /**
+     * A chapter's stamps as the book shows them: every one but a retired stamp not earned ({@link Stamp#retired}).
+     * {@link #chapter} keeps them all - a stamp's shape reads its place there, and must not move.
+     */
+    public static List<Stamp> page(Chapter c, LedgerData d) {
+        List<Stamp> out = new ArrayList<>();
+        for (Stamp s : chapter(c)) if (!s.retired() || grade(s, d) > 0) out.add(s);
+        return out;
+    }
+
+    /** Every grade there is to earn: the retired stamps only where they were earned. */
+    public static int totalGrades(LedgerData d) {
+        int n = 0;
+        for (Stamp s : STAMPS) if (s.chapter().shown() && (!s.retired() || grade(s, d) > 0)) n += s.grades();
+        return n;
+    }
+
     public static int totalGrades() {
         int n = 0;
-        for (Stamp s : STAMPS) n += s.grades();
+        for (Stamp s : STAMPS) if (s.chapter().shown()) n += s.grades();
         return n;
     }
 
     public static int earnedGrades(LedgerData d) {
         int n = 0;
-        for (Stamp s : STAMPS) n += grade(s, d);
+        for (Stamp s : STAMPS) if (s.chapter().shown()) n += grade(s, d);
         return n;
     }
 
@@ -91,6 +108,7 @@ public final class Ledger {
             case "scatha_choice_cut" -> f.petsEpic;
             case "scatha_prime_cut" -> f.petsLegendary;
             case "scatha_full_set" -> Math.min(f.petsRare, Math.min(f.petsEpic, f.petsLegendary));
+            case "scatha_fresh_cut" -> f.petsCommon;
             case "scatha_dry_aged", "scatha_dry_aged_45" -> f.scathaWorstDry;
             case "scatha_slippery" -> f.scathaMisses;
             case "scatha_dozen" -> f.pets();
@@ -117,6 +135,7 @@ public final class Ledger {
             case "diana_wool" -> f.dianaDrop("Shimmering Wool");
             case "diana_relic" -> f.dianaDrop("Minos Relic");
             case "diana_dye" -> f.dianaDrop("Mythological Dye");
+            case "diana_overflow" -> f.dianaDrop("Looting VII");
             case "diana_pantheon" -> {
                 long min = Long.MAX_VALUE;
                 for (String n : DIANA_DROPS) min = Math.min(min, f.dianaDrop(n));
@@ -139,6 +158,19 @@ public final class Ledger {
                 for (String n : HELLION_DROPS) min = Math.min(min, f.drops("blaze", n));
                 yield min;
             }
+
+            case "seraph_void_walker" -> f.kills("seraph");
+            case "seraph_warp_drive" -> f.drops("seraph", "Etherwarp Merger");
+            case "seraph_eyes_prize" -> f.drops("seraph", "Summoning Eye");
+            case "seraph_model_citizen" -> f.drops("seraph", "Paragon Shard");
+            case "seraph_runesmith" -> f.drops("seraph", "Enchant Rune I");
+            case "seraph_exceedingly_rare" -> f.drops("seraph", "Exceedingly Rare Ender Artifact Upgrade");
+            case "seraph_idol_hands" -> f.drops("seraph", "End Stone Idol");
+            case "seraph_judgement_day" -> f.drops("seraph", "Judgement Core");
+            case "seraph_purple_reign" -> f.drops("seraph", "Byzantium Dye");
+            case "seraph_glyph_hunter" -> f.drops("seraph");
+            case "seraph_lights_out" -> f.worstDry("seraph");
+            case "seraph_seraphim" -> Math.min(f.drops("seraph", "Judgement Core"), f.drops("seraph", "Byzantium Dye"));
 
             case "lava_magma_maker" -> f.kills("lava");
             case "lava_flash" -> f.drops("lava", "Flash I");
@@ -174,7 +206,7 @@ public final class Ledger {
             case "rev_smite" -> f.drops("revenant", "Smite VII");
             case "rev_hand" -> f.drops("revenant", "Severed Hand");
             case "rev_reaper" -> f.drops("revenant", "Scythe Blade");
-            case "rev_shredded" -> f.drops("revenant", "Shard of the Shredded");
+            case "rev_shredded" -> f.drops("revenant", "Shredded Sinew");
             case "rev_deep_dark" -> f.drops("revenant", "Warden Heart");
             case "rev_wake" -> f.drops("revenant", "Matcha Dye");
             case "rev_graveyard_shift" -> f.worstDry("revenant");
@@ -237,21 +269,92 @@ public final class Ledger {
             case "nuc_locked_out" -> f.worstDry("nucleus");
             case "nuc_heist" -> every(f, "nucleus", CROWN_JEWELS);
 
+            // Water fishing (SkyMaxx's own counters, read in by ButcherStats.extraFacts): a kill, its drops by name;
+            // "tiki_fourth" the totems that reached the fourth mask, "tiki_masks" every mask landed, "boa_head" the
+            // runs that shot the head down.
+            case "tiki_totem_pole" -> f.kills("tiki");
+            case "tiki_mask_off" -> f.drops("tiki", "Tiki Mask");
+            case "tiki_bubble_trouble" -> f.drops("tiki", "Troubled Bubble");
+            case "tiki_light_reading" -> f.drops("tiki", "Bobbin' Scriptures");
+            case "tiki_deep_blue" -> f.drops("tiki", "Aquamarine Dye");
+            case "tiki_top_of_the_totem" -> f.kills("tiki_fourth");
+            case "tiki_stacked" -> f.kills("tiki_masks");
+            case "tiki_island_haul" -> f.drops("tiki");
+            case "tiki_whole_totem" -> every(f, "tiki", TIKI_DROPS);
+            case "tiki_dry_season" -> f.worstDry("tiki");
+            case "boa_snake_charmer" -> f.kills("boa");
+            case "boa_shed_happens" -> f.drops("boa", "Titanoboa Shed");
+            case "boa_eyes_on_the_prize" -> f.drops("boa", "Snake Eyes");
+            case "boa_lily_hopper" -> f.drops("boa", "Condensed Lily Pad");
+            case "boa_coiled_verses" -> f.drops("boa", "Bobbin' Scriptures");
+            case "boa_swamp_jewel" -> f.drops("boa", "Aquamarine Dye");
+            case "boa_headshot" -> f.kills("boa_head");
+            case "boa_bayou_haul" -> f.drops("boa");
+            case "boa_every_scale" -> every(f, "boa", BOA_DROPS);
+            case "boa_dry_spell" -> f.worstDry("boa");
+
+            // The Hunt (Sven Packmaster V). A "kill" is a run that played: every tier V kill, a tier IV win.
+            case "sven_pack_leader" -> f.kills("sven");
+            case "sven_trophy_wall" -> f.drops("sven");
+            case "sven_overcharged" -> f.drops("sven", "Overflux Capacitor");
+            case "sven_blue_moon" -> f.drops("sven", "Celeste Dye");
+            case "sven_omega" -> f.drops("sven", "Soul of the Omega");
+            case "sven_plasma" -> f.drops("sven", "Plasma Nucleus");
+            case "sven_keen_eye" -> f.drops("sven", "Pointy Eye");
+            case "sven_wasnt_me" -> f.drops("sven", "Slayen't Ring");
+            case "sven_call_of_the_wild" -> f.drops("sven", "Nature Spirit");
+            case "sven_still_beating" -> f.drops("sven", "Ever Regenerating Heart");
+            case "sven_lone_wolf" -> f.worstDry("sven");
+            // The Vengeful Monarch Necklace's own drops: two hearts and a soul.
+            case "sven_fit_for_a_monarch" -> Math.min(f.drops("sven", "Ever Regenerating Heart") / 2, f.drops("sven", "Soul of the Omega"));
+
+            // Necron's Chest: it plays only for a claimed win, so every "kill" is a drop and there is no dry run.
+            case "necron_chest_day" -> f.drops("dungeon");
+            case "necron_shields_up" -> f.drops("dungeon", "Wither Shield");
+            case "necron_now_you_see_me" -> f.drops("dungeon", "Shadow Warp");
+            case "necron_mind_blown" -> f.drops("dungeon", "Implosion");
+            case "necron_fully_scrolled" -> every(f, "dungeon", NECRON_SCROLLS);
+            case "necron_library_card" -> {
+                long n = 0;
+                for (String scroll : NECRON_SCROLLS) n += f.drops("dungeon", scroll);
+                yield n;
+            }
+            case "necron_get_a_grip", "necron_handlebars" -> f.drops("dungeon", "Necron's Handle");
+            case "necron_big_sword" -> f.drops("dungeon", "Dark Claymore");
+            case "necron_seeing_red" -> f.drops("dungeon", "Necron Dye");
+            case "necron_grave_robber" -> every(f, "dungeon", NECRON_DROPS);
+
+            // The Ender Dragons (the Egg). Nothing counts them until real dragons are detected; the pets share a name,
+            // so the Legendary one is an event (EggScreen awards it).
+            case "dragon_eyes_up" -> f.kills("dragon");
+            case "dragon_horned" -> f.drops("dragon", "Dragon Horn");
+            case "dragon_clawed" -> f.drops("dragon", "Dragon Claw");
+            case "dragon_aspect" -> f.drops("dragon", "Aspect of the Dragons");
+            case "dragon_armoured" -> f.drops("dragon", "Dragon Chestplate");
+            case "dragon_hatchling" -> f.drops("dragon", "Ender Dragon");
+            case "dragon_pearl" -> f.drops("dragon", "Pearlescent Dye");
+            case "dragon_hoard" -> f.drops("dragon");
+            case "dragon_empty_nest" -> f.worstDry("dragon");
+
             // Everything else is an event: it happened (award) or it did not. Happened, it reads as its own number
             // (Back to Back's 50, In the Black's 30M), so a numbered event stamps too - read as 1, it never did.
             default -> d.flags.containsKey(s.id()) ? s.need(s.grades()) : 0;
         };
     }
 
-    /** Diana's eight drops, as the stats name them. */
     /** Every Demonlord drop with its own ending, as the stats name them (Seventh Circle). */
     static final String[] HELLION_DROPS = {"Duplex I", "Scorched Power Crystal", "Subzero Inverter",
             "Wilson's Engineering Plans", "Paragon Shard", "Archfiend Dice", "High Class Archfiend Dice", "Flame Dye"};
+    /** Diana's nine drops, as the stats name them (Pantheon). */
     static final String[] DIANA_DROPS = {"Brain Food", "Chimera I", "Fateful Stinger", "Manti-core", "Crown of Greed",
-            "Shimmering Wool", "Minos Relic", "Mythological Dye"};
+            "Shimmering Wool", "Minos Relic", "Mythological Dye", "Looting VII"};
+    /** Necron's Chest's drops and its three scrolls, as SlayerTimeline names them. */
+    static final String[] NECRON_SCROLLS = {"Wither Shield", "Shadow Warp", "Implosion"};
+    static final String[] NECRON_DROPS = {"Wither Shield", "Shadow Warp", "Implosion", "Necron's Handle", "Dark Claymore",
+            "Necron Dye"};
     /** The tier V slayers' own drops (Paragon Shard left out: it is the Demonlord's too), as SlayerTimeline names them. */
     static final String[] REVENANT_DROPS = {"Beheaded Horror", "Festering Maggot", "Smite VII", "Severed Hand", "Scythe Blade",
-            "Shard of the Shredded", "Warden Heart", "Matcha Dye"};
+            "Shredded Sinew", "Warden Heart", "Matcha Dye"};
     static final String[] TARANTULA_DROPS = {"Tarantula Talisman", "Vial of Venom", "Fly Swatter", "Ensnared Snail",
             "Shriveled Wasp", "Digested Mosquito", "Primordial Eye", "Brick Red Dye"};
     /** The Automaton's six parts, as AutomatonDrops names them. */
@@ -265,6 +368,9 @@ public final class Ledger {
     static final String[] FLAWLESS = {"Flawless Amber Gemstone", "Flawless Amethyst Gemstone", "Flawless Jade Gemstone",
             "Flawless Jasper Gemstone", "Flawless Ruby Gemstone", "Flawless Sapphire Gemstone", "Flawless Topaz Gemstone"};
     static final String[] CROWN_JEWELS = {"Divan's Alloy", "Jade Dye"};
+    /** The Wiki Tiki's and the Titanoboa's drops, as SkyMaxx's DropItem names them. */
+    static final String[] TIKI_DROPS = {"Tiki Mask", "Troubled Bubble", "Bobbin' Scriptures", "Aquamarine Dye"};
+    static final String[] BOA_DROPS = {"Condensed Lily Pad", "Titanoboa Shed", "Snake Eyes", "Bobbin' Scriptures", "Aquamarine Dye"};
 
     /** Every Flawless gemstone the Nucleus has given, of any kind. */
     private static long flawless(Facts f) {
@@ -298,7 +404,7 @@ public final class Ledger {
     public static List<Stamp> refresh(Facts f, LedgerData d, long now, boolean pre) {
         List<Stamp> fresh = new ArrayList<>();
         for (Stamp s : STAMPS) {
-            if (s.chapter() == Chapter.SERAPH) continue;
+            if (s.chapter() == Chapter.SERAPH && com.butcher.Maintenance.SERAPH || !s.chapter().shown()) continue;
             long v = value(s, f, d);
             int g = gradeFor(s, v);
             LedgerData.Entry e = d.stamps.get(s.id());
@@ -357,6 +463,17 @@ public final class Ledger {
                 award(d, "hellion_snake_eyes", kill);
             }
         }
+        if ("seraph".equals(source) && "Judgement Core".equals(title)) {
+            // Eye Contact: a Judgement Core within N kills of the last one (the stamp's number, 100).
+            Stamp eye = byId("seraph_eye_contact");
+            long within = eye == null ? 100 : eye.number(100);
+            for (int i = d.recent.size() - 1; i >= 0; i--) {
+                LedgerData.Drop prev = d.recent.get(i);
+                if (!"seraph".equals(prev.source) || !"Judgement Core".equals(prev.title)) continue;
+                if (prev.kill > 0 && kill > prev.kill && kill - prev.kill <= within) award(d, "seraph_eye_contact", kill);
+                break;
+            }
+        }
         if ("revenant".equals(source)) {
             Stamp casket = byId("rev_open_casket");
             long within = casket == null ? 10 : casket.number(10);
@@ -370,6 +487,8 @@ public final class Ledger {
             LedgerData.Drop last = lastOf(d, source);
             if (last != null && last.kill > 0 && kill > last.kill && kill - last.kill <= apart) award(d, "nuc_double_dip", kill);
         }
+        // Overtime: a second Necron's Chest drop the same day (Ledger.kill has counted this one already).
+        if ("dungeon".equals(source) && killsToday(d, source, now, zone) >= 2) award(d, "necron_overtime", kill);
         if ("tarantula".equals(source)) {
             Stamp legs = byId("tara_eight_legs");
             if (kill > 0 && kill == (legs == null ? 888 : legs.number(888))) award(d, "tara_eight_legs", kill);
@@ -380,7 +499,8 @@ public final class Ledger {
             long gap = last != null && last.kill > 0 && kill > last.kill ? kill - last.kill
                     : last == null && d.firstPetKill <= 0 ? kill : -1;
             Stamp meh = byId("scatha_is_that_it");
-            if ("rare".equals(title) && gap >= (meh == null ? 300 : meh.number(300))) award(d, "scatha_is_that_it", kill);
+            // A common pet - the only rarity since SkyBlock 0.28 (it was a rare one before).
+            if ("common".equals(title) && gap >= (meh == null ? 300 : meh.number(300))) award(d, "scatha_is_that_it", kill);
             if (kill > 0 && kill % 100 == 0) award(d, "scatha_round_number", kill);
             if (d.firstPetKill <= 0) d.firstPetKill = kill;
             // A pet within the day's first N kills (scathaKill counts them; a new day starts again).

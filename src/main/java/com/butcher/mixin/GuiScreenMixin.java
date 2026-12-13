@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * pause menu does not skip it: the game opens that menu by itself when the window loses focus,
  * and alt-tabbing is not asking to skip.
  *
- * <b>It is {@code Gui.setScreen} on 26.2, not {@code Minecraft.setScreen}</b> - see CLAUDE.md.
+ * <b>It is {@code Gui.setScreen} on 26.2, not {@code Minecraft.setScreen}</b> (26.1 had it on Minecraft).
  */
 @Mixin(Gui.class)
 public class GuiScreenMixin {

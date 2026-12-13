@@ -3,7 +3,7 @@
 	"id": "butcher",
 	"version": "${version}",
 	"name": "Butcher",
-	"description": "Cutscenes for Hypixel SkyBlock's rare drops: the Scatha, Vanguard corpses, the Crystal Nucleus, Diana's Mythological Ritual, the Revenant, Tarantula and Inferno Demonlord slayers, lava fishing, and pop-ups for the Fishing Festival's sharks, the Dwarven Mines' Ghosts, the Automaton, Summoning Eyes and the Garden. The drop is hidden until the reveal; you keep control while it plays. /butcher opens the settings.",
+	"description": "Cutscenes for Hypixel SkyBlock's rare drops: the Scatha, Vanguard corpses, the Crystal Nucleus, Diana's Mythological Ritual, the Revenant, Tarantula, Inferno Demonlord, Voidgloom Seraph and Sven Packmaster slayers, Floor VII's Bedrock Chest, lava fishing, water fishing's Wiki Tikis and Titanoboas (by Rachie, from SkyMaxx), and pop-ups for the Fishing Festival's sharks, the Dwarven Mines' Ghosts, the Automaton, Summoning Eyes and the Garden. The drop is hidden until the reveal; you keep control while it plays. /butcher opens the settings.",
 	"authors": [
 		"caciula"
 	],

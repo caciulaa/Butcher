@@ -31,7 +31,9 @@ public final class SlayerRecorder {
     /** HP changes at most four times a second; any other change to the name (an immune phase) at once. */
     private static final long THROTTLE_MS = 250;
     private static final String[] WATCH = {"Voidgloom Seraph", "Inferno Demonlord", "Spawned by", "Seraph", "Demonlord", "Revenant Horror",
-            "Atoned Horror", "Tarantula Broodfather", "Primordial Broodfather"};
+            "Atoned Horror", "Tarantula Broodfather", "Primordial Broodfather",
+            // The Sven, and tier V's soul and the Alpha Chiefs it possesses (SkyBlock 0.28): none recorded yet.
+            "Sven Packmaster", "Packmaster Soul", "Chief", "Possessed"};
     /**
      * Lava fishing's rare creatures (2026-10-05, for "Eruption"), recorded as {@code lava_mob}. When one is first
      * seen, everything standing round it is recorded once as {@code lava_model} - entity types, heads and their

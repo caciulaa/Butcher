@@ -3,10 +3,463 @@
 One entry per jar that was actually handed out for testing. The version number bumps on
 every build, so the gaps between entries are builds nobody ran - not missing notes.
 
+## 0.5.0 - The second release (2026-12-13, release)
+
+Everything since 0.4.0 is in the entries below. This build itself:
+
+### Changed
+- **The Hunt is ready for tier V Sven** (the Packmaster Soul, out since SkyBlock 0.28):
+  - Every kill of your own tier V plays, as the Revenant's and the Tarantula's do.
+  - **Tier IV** no longer plays every kill: it plays a drop worth showing once it drops, with no busts. Lower tiers still
+    play only the Celeste Dye.
+  - Tier V's new drops play: Soul of the Omega, Plasma Nucleus, Pointy Eye, Slayen't Ring, Nature Spirit, Ever
+    Regenerating Heart and Bowl of Fresh Air.
+  - The odds shown are tier V's (the Celeste Dye is 1 in 100,000 there).
+  - The soul turning invisible to possess its Alpha Chiefs does not lose track of it, and an Alpha Chief dying is never
+    taken for the boss. **No tier V kill has been recorded yet**: if one does not play, `/butcher report` helps.
+- **Diana's creatures keep only their 3D things.** Every flat effect from their acts is gone: the Hunter's arrows, the
+  Inquisitor's chains, the Minotaur's labyrinth, the Sphinx's runes, King Minos's coins, the sparks, steam, spray and
+  venom. What stays is solid: the Lynxes' twin, the tide, horns, wings, rubble, laurels, the sand pile, the tail and the
+  crown. A laurel leaf knocked off now falls as itself.
+- **Pets after SkyBlock 0.28's Pet Luck revamp**:
+  - The Scatha drops its pet only at **common** now. A common plays in white with its common price, counts as Common
+    in Stats (the old rarities show only if you have one), and is what "Try it" plays.
+  - The Megalodon drops at **common**: a white "PET DROP! Megalodon" is read as common, where it used to be taken for an
+    epic. Epics are still read by their colour. George's prices: 100k common, 1M epic (was shown as 500k), 2.5M
+    legendary.
+- **The Ledger:**
+  - **Two new chapters, twelve stamps each: the Hunt** (Sven - kills, drops, every tier V drop, a 300-kill dry run and a
+    secret one) **and Necron's Chest** (its drops, the three scrolls, the Handles, the Claymore, the dye and two
+    secrets). The tabs down the right edge are a little shorter, so all ten fit.
+  - **Overflow**, for Looting VII, in Diana's chapter; Pantheon now needs all nine of her drops.
+  - **Fresh Cut**, for common Scatha pets. The rare, epic and legendary pet stamps and Full Set can no longer be
+    earned: if you have one, it stays in your book; if not, it is gone from the page. Is That It? now asks for a common
+    pet after 300 dry kills, and Bigger Fish for an epic or legendary Megalodon.
+- **The Wiki Tiki's Christmas lights are gone.** The totem keeps its Santa hat and the snow round it.
+- **The Ender Dragons' Egg is hidden** - its menu card, its sound slider and its Ledger chapter - until real dragons
+  are detected. It comes back in the update that detects them.
+
+## 0.4.42 - Real 3D lights, a puff for the Hunt's drop (2026-12-11)
+
+### Changed
+- **Christmas lights are 3D.** The bulbs round the Vanguard's ice and on the Wiki Tiki's garland used to be flat squares.
+  Each is now a small 3D bulb with a metal cap, hanging from a thin wire, lit or out.
+- **The Hunt (Sven):**
+  - A plain drop no longer just appears: it bursts out of a white puff of smoke with a few sparks in its colour.
+  - The drop stands about a third bigger.
+
+### Fixed
+- **The Hunt:** ferns no longer float in the dark past the edge of the path.
+
+## 0.4.41 - The beam through the chest (2026-12-11)
+
+### Changed
+- **The Celeste Dye:** the winning wolf's beam now goes through the star wolf's chest as it is driven home, not through
+  its snout.
+
+## 0.4.40 - Solid items, real fire, no more pixel sky (2026-12-10)
+
+### Fixed
+- **The Wiki Tiki is no longer buried under big coloured squares.** The Christmas lights on its garland were drawn
+  hundreds of times too big. They are small bulbs again.
+
+### Changed
+- **Flat items are 3D now.** Scrolls, books, dyes and every other item that used to be a flat picture is drawn as a
+  solid, one-texel-thick item, like a dropped item in the game. It sways and every few seconds turns all the way round,
+  and enchanted ones keep their glint. This covers the showcases and the pop-ups.
+- **Necron's Chest:**
+  - The pillar fires are Minecraft's own fire, coloured for each Wither Lord, like the Inferno Demonlord's pillars.
+    They roar up as they light and lean towards the chest as the reveal nears.
+  - The fire runs along the floor to the chest as a line of real flames.
+  - Before the reveal, light leaks out of the seam in short shafts that grow. When it opens, smooth shafts of light pour
+    out of it and light up the room.
+  - The scrolls rise out of the chest and never leave it. Implosion pulls its rings in and bursts. Shadow Warp dashes
+    about the chest with afterimages. Wither Shield closes its shield round it. Then each scroll carries straight on
+    into the showcase. Necron's Handle and the Necron Dye now do the same, so nothing blinks out and back.
+- **The Hunt:**
+  - The sky is gone: the moon, stars, clouds, far pines and the pack's eyes. The woods stand over your own game, dimmed.
+  - Trees no longer fade as the camera runs past. They stay solid, and any tree that would block the wolf is simply not
+    planted in that run.
+  - The soul wolf runs on real joints: knees, a back that flexes, a tail in two parts, a head and tail that lag behind.
+    It trots off, breaks into a gallop, crouches and leaps onto the rock, lands with weight, steps round and howls. It
+    flinches on each beat and trembles before the reveal.
+  - The Celeste Dye's fight keeps its moon, now a smooth one in the sky instead of pixel art.
+
+### Removed
+- The Titanoboa Shed pop-up. The Lucky Clover Core pop-up stays.
+
+## 0.4.39 - The Hunt and Necron's Chest, cleaned up (2026-12-10)
+
+### Changed
+- **The Hunt's effects sit in the world now.** The soul's flame, the flares on each beat, the howl rings, the death
+  puffs, a bust's soul drifting away, a win's burst and the Overflux storm are made from Minecraft's own particles.
+  Trees and the wolf hide them like they hide everything else. They used to be flat squares laid over the scene.
+- **Trees and ruins fade out cleanly** as the camera runs past them. They used to dissolve in a dotted pattern.
+- **Necron's Chest no longer goes see-through** at the start and the end. The room pops in solid. At the end its
+  lights go out before the screen clears.
+
+### Christmas
+- The soul's Santa hat pops on as it rises. On a bust it drops onto the rock; on a win it gets knocked off and flies
+  away.
+- King Minos keeps his crown instead of a Santa hat, with holly tucked into it. The hat used to sit inside the crown.
+- The Lucky Clover's pond freezes at the edges and its stem gets a red bow. The Titanoboa wears a tiny Santa hat.
+  Both now ring the sleigh bells like the other pop-ups.
+
+## 0.4.38 - Moonfang takes to the sky (2026-12-10)
+
+### Changed
+- **The Celeste Dye's fight goes up into the air.** After the first clash both wolves spring up and clash twice as they
+  rise. High over the woods they trade a reared-up barrage of paws, faster and faster. Then come lightning dashes round
+  the reeling star wolf, a crescent slash, and the climb at the moon. The camera no longer spins the world round them.
+- **The wolves never go through each other.** When they hit, they touch and push apart.
+- **They move like animals now.** Legs bend at the knee, the back flexes and twists, and the tail swings in two parts.
+  Heads and tails lag behind fast moves. Every joint stays inside a real wolf's range.
+- **Manga effects:** ゴゴゴ menace lettering, ドドドド through the barrage, ドン and ザン on the big hits, and negative
+  impact frames.
+
+## 0.4.36 - The Hunt, Necron's Chest, and the Celeste Dye's fight (2026-12-10)
+
+### Added
+- **Sven Packmaster: The Hunt.** The Packmaster lies dead in a moonlit clearing. Its soul, a wolf of blue flame, tears
+  out and bolts through the woods with the camera behind it, while the pack's eyes open in the dark. It leaps onto a
+  rock, turns round and howls, and the drop comes out of it or it falls apart. The Overflux Capacitor brings a storm.
+- **The Celeste Dye: "Moonfang"**, a 25-second fight:
+  - The soul howls and the moon answers. Its stars draw a wolf, fall as comets and build it part by part.
+  - The two wolves circle, with anime cut-ins of their eyes, and leap. Time stops on the first clash while the camera
+    walks round it.
+  - Then a charge, a vault, a grapple in the air, eight clashes too fast to see, a three-hit combo, a climb at the
+    moon and a slam into the ground.
+  - The soul gets up, and the pack's ghosts run into it. Beam meets beam, and the moon lends the soul its light.
+  - The star wolf shatters into cubes that go back up to the sky as stars.
+  - Every movement has weight, follow-through and hit-stop. Every flash, ring, spark, beam and cloud of dust is lit
+    inside the 3D scene from Minecraft's own particles, and hides behind whatever stands in front of it.
+- **Necron's Chest** for Floor VII and Master Mode Floor VII. The four Wither Lords' fires light one by one and run to
+  the Bedrock Chest, then the lid goes up. The scrolls, Necron's Handle, the Dark Claymore and the Necron Dye each have
+  their own ending. It plays once you actually claim the drop, not when you only look at the chest.
+- **Every Diana creature has its own act on the Chopping Block**, for example the Hunter's arrows, the Lynxes' twin,
+  the Nymph's tide and the Inquisitor's chains. Each act ends at the split, so it never gives the drop away.
+- **Pop-ups for the Lucky Clover Core and the Titanoboa Shed.**
+- **Animation in the corner** (General, under Gameplay window): the game stays full screen and the animation plays
+  small in that corner, for when you would rather see what you are doing.
+- For Christmas, Necron's pillars have snow on them, a bust gives coal, and the Hunt's soul wears a Santa hat.
+
+### Changed
+- **Diana's creature and drop switches are in one dropdown**, "Creatures and drops".
+
+## 0.4.35 - Coal and sleigh bells (2026-12-05)
+
+### Added
+- **Busts get coal.** When the Egg, the Seraph, Eruption, the Grave or the Cocoon comes to nothing, a few lumps of coal
+  pop out and land in front of it - the naughty list. (Diana's and Hellion's busts already crumbled into coal.)
+- **Wins get sleigh bells**, as the price lands, with a Scatha pet's fanfare, as the Vault's win is named, and when
+  Fin, Wisp or a pop-up shows its drop. Never on a bust, and never before the drop is shown.
+- Both stop on 17 January with the rest of Christmas.
+
+## 0.4.34 - The Wiki Tiki for Christmas (2026-12-05)
+
+### Added
+- **The Wiki Tiki's top mask wears a Santa hat** that turns with it, and rings of fairy lights hang round the totem at
+  every seam and its foot.
+
+## 0.4.33 - The blaze's hat on straight (2026-12-05)
+
+### Fixed
+- **The blaze's Santa hat no longer has its head poking through the front of the brim.** It was drawn before the head
+  and the head covered it; now it always goes on after.
+
+## 0.4.32 - Christmas everywhere (2026-12-05)
+
+### Added
+- **Every animation is dressed for Christmas, until 16 January.**
+  - **Hellion:** the blaze wears a Santa hat, which flies off at the reveal. Its rods are candy canes, the fire pillars
+    have snow caps that melt as the fight goes on, and a bust crumbles into coal.
+  - **The Seraph:** a Santa hat, and the End Crystals are red and gold baubles.
+  - **Eruption:** snow on the basalt pillars, and snowflakes hiss into steam over the lava.
+  - **The Grave:** wreaths on the headstone, snow on the heap, and a ribbon on the coffin that snaps on a win.
+  - **The Cocoon:** fairy lights strung through the web.
+  - **The Vault:** a wreath on each tower beside the door.
+  - **The Gauntlet:** a red ribbon and bow round the wrist.
+  - **The Egg:** wrapped as a gift. The ribbon flies apart with the shell when it bursts, and on the Pearlescent Dye it
+    unties and lifts away before the pearl climbs.
+  - **The Scatha:** a candy-cane handle on the cleaver (Diana's too), and the crystals along the top of the screen are icicles.
+  - **The Thaw:** a candy-cane handle on the pickaxe.
+  - **Titanoboa:** snow falling in the scope.
+  - **Fin:** a Santa hat on the fin, and ice floes on the water.
+  - **Wisp:** the Ghost wears a red scarf, which blows away when it bursts.
+  - **Pop-ups:** snow on the stone and the soil.
+
+## 0.4.31 - Christmas on the Chopping Block (2026-12-05)
+
+### Added
+- **Diana's creature wears a Santa hat too.** The cleaver comes in from the side and swats it off with the flat of its
+  blade before the first chop, so the blade never cuts through it. A swish, a soft thump and a jingle go with it. The
+  chopping block has a layer of snow, every blow throws up a puff of it, and a bust's head crumbles into coal.
+
+## 0.4.30 - Christmas (2026-12-05)
+
+### Added
+- **Christmas, until 16 January.** Snow falls behind every animation (and round the pop-ups), the Scatha wears a Santa
+  hat - it keeps it on when its head flies up for a pet - the Vanguard's ice block is strung with blinking lights, which
+  go out one by one when a corpse comes to nothing, and the menu is snowed on, with a hat on the icon. On 17 January
+  everything is back to normal by itself; it comes back on 1 December.
+
+## 0.4.28 - Automaton names apart (2026-12-02)
+
+### Fixed
+- **Automaton parts side by side no longer have their names run into each other.** The row was spaced for slightly
+  narrower names than the bold ones it draws.
+
+## 0.4.27 - Looting VII, and a new Chimera (2026-12-02)
+
+### Added
+- **Looting VII has its own ending, "Overflow".** The Sphinx's split head spills its loot - gold and claws - and the pile
+  doubles on every beat while the Looting level climbs I, II, III... stalls with a crack in the board, then races to
+  VII. The board snaps under the weight and the book rises out of the gold. Its colour in the cycle is Egyptian blue.
+  It counts in your Diana stats, and "Try it" has it.
+
+### Changed
+- **Chimera I has a new ending, "The Page Storm".** Loose enchanted pages burst out of the split, get caught in a
+  tightening, climbing whirlwind round the block, and slam together into the book. It is shorter than the old one and
+  a little different every time.
+- The Minos Relic's pieces no longer fly up in a perfect circle - each one takes its own wild path to the moon.
+- The Mythological Dye's twelve heads are alive in their ring: they hop, shuffle and look around.
+
+## 0.4.24 - One Chopping Block per Diana kill (2026-12-02)
+
+### Fixed
+- **A Diana drop no longer opens two Chopping Blocks side by side.** When a drop's chat line arrived a moment before its
+  mob's health read 0, the drop played and the kill opened a second, split-screen Chopping Block as if a second mob had
+  died, and counted the kill twice. The split screen is gone from Diana (it stays for fishing), and a kill whose drop
+  already played is no longer opened or counted again.
+
+### Changed
+- Diana's odds lines show the new drop chances from November's update (Chimera I 1 in ~40, Shimmering Wool and
+  Manti-core 1 in ~133, Minos Relic 1 in ~667 and so on).
+
+## 0.4.22 - Automaton parts side by side (2026-11-24)
+
+### Changed
+- **Automaton parts that drop close together now share one pop-up, next to each other.** A second part used to replace
+  the first, often before it had even shown. Parts that come while the gears are turning all fly out together; later
+  ones rise out of the stone beside the rest, and the pop-up stays up longer so you can read every one. If the row runs
+  out of room, the rest get a pop-up of their own straight after. "Try it" has Three at once.
+
+## 0.4.20 - The blade waits up (2026-11-13)
+
+### Changed
+- **The cleaver no longer waits for the drop before its first swing.** It strikes once straight away, about 1.2 seconds
+  in, then goes up for the second blow and holds there, trembling, until the drop is known. A gemstone kill used to
+  leave the Scatha sitting still for over a second first.
+- The hold lasts the same for every drop, so it can't give a pet away. A one-cut run now ends with the blade still up:
+  the Scatha bolts before the second blow. "Try it" holds the same way, so it shows what a real kill looks like.
+
+## 0.4.18 - The Scatha's first strike comes sooner (2026-11-13)
+
+### Changed
+- **The cleaver's first strike lands about twice as soon**: around 1.2 seconds after the cutscene opens instead of
+  2.3. The opening is shorter, and the swings still speed up but start less slowly.
+
+### Fixed
+- The pet's head no longer covers the words around it: it's a little smaller, and the words are spaced for its real
+  height.
+
+## 0.4.17 - The Scatha's cleaver picks up speed (2026-11-13)
+
+### Changed
+- **Every swing of the cleaver is faster than the last**, so a run speeds up as it goes instead of dragging. Each
+  swing's speed is set by its number alone, which also takes away a tell: a short run's second swing used to be as
+  slow, dark and loud as a long run's fifth.
+- **A pet is one move now.** The fifth cut knocks the Scatha's head straight up out of the worm, still spinning from
+  the blow, and it slows to face you in the middle of the screen. After its card it bursts into a firework where it
+  hangs, and the screen fades back to the game through the falling sparks. The white flash, the totem pop-up and the
+  firework in the world that used to follow it are gone.
+
+### Fixed
+- A run where the Scatha ducks the last swing now counts its gemstones or Dwarven O's. Those runs were never counted
+  before, so they were missing from your stats, your dry streak and the Ledger.
+
+## 0.4.15 - Sound on the beat, and three new Ledger chapters (2026-11-13)
+
+### Added
+- **Three new Ledger chapters: the Wiki Tiki, the Titanoboa and the Ender Dragons**, ten stamps each. Your Wiki Tiki
+  and Titanoboa counts so far are read in the first time, quietly, like every chapter before them. The Ender Dragons'
+  chapter waits for real dragons to be detected.
+- **Settings for the Ender Dragons' Egg**: switch it on or off, show the price, volume, speed, screen shake and how
+  busts play, as the other animations have.
+
+### Fixed
+- **Every animation's sound lands on its picture.** Sounds came out about a fifth of a second late - each hit was
+  heard just after you saw it. They now start that much early, in every cutscene and pop-up, so a hit is heard as it
+  lands. A drop's sound is still never heard before the moment it's revealed.
+
+### Changed
+- The Wiki Tiki and the Titanoboa no longer print SkyMaxx's own stamp in chat after a drop: the Ledger stamps it now.
+
+## 0.4.13 - Two Chopping Blocks at once (2026-11-13)
+
+### Added
+- **Diana's double.** When a second of your Diana creatures dies while the Chopping Block is playing, it plays beside
+  the first instead of being skipped, each in its half of the screen, the same as Eruption's. A drop goes to the kill
+  that could have dropped it: a Chimera to the Inquisitor, Brain Food to the Sphinx. "Try it" has a double.
+
+## 0.4.12 - Fixes from your logs (2026-11-13)
+
+### Fixed
+- **Two lava creatures dying together no longer lose a win.** Only one kill could wait for its drop at a time, so a
+  Jawbus's Radioactive Vial arriving just after a Thunder died beside it was turned away and the Jawbus played as a
+  bust. Each kill now waits for its own drop.
+- The Gauntlet's world freeze could fail on window sizes it couldn't divide by four. It now picks a size that works.
+
+### Changed
+- If SkyMaxx is still installed next to Butcher, a chat line says so once a session: Butcher's built-in Wiki Tiki and
+  Titanoboa stay off until the SkyMaxx jar is removed.
+
+## 0.4.11 - Water fishing, two Eruptions at once, and the rarest slayer drops (2026-11-13)
+
+### Added
+- **Water fishing: the Wiki Tiki and the Titanoboa**, made by Rachie for their mod SkyMaxx and now part of Butcher
+  with their blessing. A Wiki Tiki's kill raises a totem of four masks and the top one is your drop; a Titanoboa's
+  kill loads a rifle that shoots the snake down to its drop. Two hooked at once play side by side. If you have
+  SkyMaxx installed as well, Butcher's copy stays off so nothing plays twice, and your SkyMaxx counts and settings
+  are carried over the first time.
+- **A Fishing section** under Animations: Eruption (lava), the Wiki Tiki, the Titanoboa and Fin (water), each its
+  own card. Fin moved here from Pop-ups. The Stats tab has the Wiki Tiki's and the Titanoboa's counts.
+- **Two Eruptions at once.** When a second lava creature of yours dies while Eruption is playing, it plays beside
+  the first instead of being skipped: the first slides into the left half and the second comes up in the right.
+  When one finishes, the other glides back to the whole screen. "Try it" has a double.
+
+### Changed
+- **The drop's sound can't give it away.** While one of your creatures is close and low (a Wiki Tiki, a
+  Titanoboa, a Scatha you've hit, a Diana creature or lava creature under a quarter of its health), the game's
+  sounds wait a third of a second before they play. If the cutscene starts in that time, they're thrown away. A big
+  last hit no longer lets the Magic Find chime through. Sounds that were already playing when the cutscene starts
+  now fade out instead of carrying on.
+- An open chat closes when a cutscene or the pre-kill hide begins, so the drop's line can't show in it. What you
+  were typing comes back the next time you open it.
+
+### Fixed
+- **The Warden Heart and the Judgement Core played as busts.** Hypixel's rarest slayer drops now come as
+  "INSANE DROP!", which Butcher didn't read. They now get their own endings, as does any other slayer drop sent
+  with that word.
+- **The Shredded Sinew played as a bust.** Hypixel renamed it from "Shard of the Shredded".
+- A rare crash when a cutscene that blurs the screen and a menu both tried to blur in the same frame.
+
+## 0.4.9 - The Egg: a card to try it, and the dye's own ending (2026-11-13)
+
+### Added
+- **A card for the Ender Dragon's Egg** under Animations, with "Try it" for every outcome. It says it is a preview:
+  real dragons are not detected yet, so it does not play at the altar.
+
+### Changed
+- **The Pearlescent Dye no longer breaks its egg.** The hit stops everything; pearl climbs the shell and goes on out
+  over the block, the spikes and their crystals; the cracks close again; the egg, whole and pearl, lifts off its block
+  and spins faster and faster with rays coming off it; then it draws in on itself and is the dye. It is the only
+  ending in which the egg becomes the drop.
+
+### Fixed
+- A bust's egg settles back onto its block after the last knock. It used to hang in the air, tipped, until the end.
+
+## 0.4.7 - The Egg, a first look (2026-11-13, developer test)
+
+Nothing a player sees changed: the Ender Dragon's cutscene has no detection yet, so it has no menu card and only plays
+from `/butcher test dragon <drop> [dragon]`.
+
+### Added
+- **The Egg** - the Ender Dragon's cutscene. The dragon egg on a bedrock block, the fight's obsidian spikes and End
+  Crystals at the sides, the dragon's name over it in its colour. Something knocks from inside, faster and faster;
+  each knock adds a crack and the light in the cracks changes colour; one last blow lands on the answer.
+  - A bust: the light dies and the cracks go dull. Under a second.
+  - Dragon Claw, Aspect of the Dragons, Dragon Horn, armour: the shell bursts into about a hundred pieces of itself
+    and the drop stands where the egg was, with its name, odds and price.
+  - The Ender Dragon pet (Epic and Legendary): the same hit in slow motion, the pieces hanging round the pet, black
+    bars, the name letter by letter, the odds for the eyes you placed, the price counting up.
+  - The Pearlescent Dye: the hit stops everything, pearl climbs the shell with the cracks still lit, and it bursts in
+    slow motion.
+
+## 0.4.5 - (2026-11-09)
+
+### Fixed
+- The Idol's and the Upgrade's end stone: when two stones land together, the thud you hear is the bigger one's.
+
+## 0.4.4 - The Seraph's build-up (2026-11-09)
+
+### Changed
+- **The Seraph's build-up has a racing heartbeat**: a thump at the first hits, faster and harder through the shield
+  until the last one is the throw; then a held breath while the glyph flies, sucked in up to the landing.
+- **It climbs**: each hit a semitone above the last, the riser from half way through, the race of colours ticking a
+  semitone higher every step, the camera pushing in harder towards the end and trembling through the hold, and the
+  void at the edges throbbing with the heartbeat and closing in while the glyph flies.
+- A little longer to the answer (3.8 s, was 3.45); a bust is still about 4.5 s in all.
+- **The End Stone Idol and the Upgrade are slower**: the endermen come one every 0.38 s (was 0.26), the music under
+  it is about half the pace it was, and each end stone thuds when it actually lands. The Byzantium Dye's music is
+  slowed the same way.
+
+## 0.4.3 - The Seraph's Glyph for everyone (2026-11-08)
+
+### Added
+- **The Seraph's Glyph is out of maintenance**: your own tier IV Voidgloom Seraph's kills play it, its card is in the
+  menu again (switch, settings, volume, "Try it" for every drop), and it has its stats card back.
+- **The Ledger's Seraph chapter**: 13 stamps - kills (Void Walker), one for each of the eight drops that play, drops in
+  total (Glyph Hunter), a long dry run (Lights Out), and two secret ones. Kills and drops you already have count.
+
+### Changed
+- **Smoother**: the effects move on a grid half the size (the squares are the same size, they just stop hopping), the
+  nametag fades out as the glyph flies instead of vanishing at the landing, and a crystal's beam fades as the Eye takes
+  the crystal.
+- **Lighter**: the scene draws faster (its outline pass and the crystals' hidden faces), about 3-5 ms a frame offline.
+
+## 0.4.2 - The Seraph, after a first look at 0.4.1 (2026-11-08)
+
+Still under maintenance for players.
+
+### Changed
+- **No purple bands across the background**, and **no beam out of the glyph in its hands**: the tell is the glyph's own
+  stained glass (stronger now) and the light it throws on the Seraph.
+- **The endings are slower and no sound is cut off any more**: the jackpot's shock, the Eye's stopped time and the
+  Wings' freeze and hush used to silence everything playing. Only the landing still cuts the build-up.
+- **The beam always rises out of its glyph**: the plain win and the jackpot used to burst the glyph, leaving the beam
+  standing in mid-air. The glass still bursts off it in shards.
+- **The Summoning Eye is its own head**, as every other drop is (the NEU skin from before it became a pack model).
+- **The Judgement Core**: after it has taken everything, it turns a whole turn in a flash of light and comes round as
+  the real head; in its showcase it swings well round each way.
+- **The Byzantium Dye's coming**: after the burst the paint is drawn back in on spirals to a point high in the beam, an
+  orb of it forms and beats three times, the dye bursts out of it spinning, and comes down the beam leaving rings.
+
+## 0.4.1 - The Seraph's Glyph, rebuilt (2026-11-08, test build)
+
+The Seraph is still under maintenance for players; this build is for checking it in game ("Try it" with the
+developer switch on). Nothing else a player sees changed.
+
+### Changed
+- **Every model in the Seraph's cutscene is drawn with real depth**: the Seraph, the glyph, the pillars, the crystals
+  and every beam go into one depth buffer, each object outlined on its own. A crystal's beam that passes behind the
+  Seraph is hidden by him, and the whole scene fades out as one at the end.
+- **The pillars stand like Hellion's**: one block wide, two high, on the ground, further back and fully in the shot,
+  the crystals at the Seraph's head height.
+- **The tell is a beam out of the glyph in its hands**, short and thick, in the colour of the moment - each colour
+  fading into the next and faster each hit, and racing while it holds the glyph, the Thaw's way.
+- **The void creeps in from the screen's edges** a step with every hit, catching the hit's colour; it shatters on a
+  win and drains away on a bust.
+- **Shorter**: the build-up is 3.45 s and a bust is over in about 4.3 s. No laser phase.
+- **The bust**: a black beam (a bright edge, no longer a ladder) that sputters out; the Seraph laughs and blinks away.
+- **The throw** arcs from its hands and lands hard, with dust and a ring of the true colour.
+- **A win**: the glass bursts into pixel shards, the Seraph falls as vanilla's do, the crystals go off in pixel
+  explosions - no smooth white glows. The four cheap drops (Chalice, Espresso, Sinful Dice, Void Conqueror skin) use
+  this ending.
+- **The jackpot**: the Seraph blinks out; eight solid endermen blink in round the beam, stare, scream and are dragged
+  in; the shock throws up end stone that lands, bounces once and lies still.
+- **The Judgement Core, "The Eye Opens"**: the beam is sucked back into the glyph, which cracks in three steps with
+  light leaking out and bursts; the core is simply there, opens in three steps, looks up at the Seraph, at each
+  crystal and out at you, blinks, then takes everything - the Seraph a part at a time, the crystals, the pillars
+  block by block - into its pupil. Letterboxed.
+- **The Byzantium Dye, "The Seraph's Wings"** (replaces the Dragon): time stops and the world greys; he rises, six
+  wings of Byzantium light unfold a pair at a time under a halo of the enchanting table's glyphs; he flares, the sound
+  cuts, and he bursts into paint that runs down over everything; the dye comes down the beam. Letterboxed.
+- **Showcases like Hellion's**: rays and rising motes in the beam's colour, the name spelled out, for every win.
+
 ## 0.4.0 - The launch (2026-11-01, release)
 
-The first full release. The player-facing notes since 0.3.21 are in `docs/patch_notes.md`; this entry is what changed
-since 0.3.39.
+The first full release. This entry is what changed since 0.3.39.
 
 ### Added
 - **The double jackpot, live.** A Vanguard corpse with two jackpots (two Shattered Lockets, "Shattered Locket x2" -

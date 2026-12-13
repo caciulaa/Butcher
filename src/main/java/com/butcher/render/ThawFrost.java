@@ -33,9 +33,19 @@ public final class ThawFrost {
     private final long seed;
     private List<Cell> cells;
     private int builtW = -1, builtH = -1, unit = 1;
+    /** The three shades, densest first: frost's own blues, or another scene's (the Seraph's void creeping in). */
+    private final int[] shades;
+    private final java.util.function.IntUnaryOperator unitFor;
 
     public ThawFrost(long seed) {
+        this(seed, new int[]{0xE6F6FF, 0xBFE6FF, 0x8FD0F5}, ThawFrost::unitFor);
+    }
+
+    /** The same growth in other colours, on another scene's pixel grid ({@code unitFor} gives a cell for a height). */
+    public ThawFrost(long seed, int[] shades, java.util.function.IntUnaryOperator unitFor) {
         this.seed = seed;
+        this.shades = shades;
+        this.unitFor = unitFor;
     }
 
     /** The grid cell, in GUI pixels, for a screen {@code h} tall. */
@@ -61,7 +71,7 @@ public final class ThawFrost {
             if (c.arrival > growth) continue;
             float x = c.x * u, y = c.y * u;
             float a = alpha * (c.shade == 0 ? 0.88f : c.shade == 1 ? 0.74f : 0.58f);
-            int rgb = c.shade == 0 ? 0xE6F6FF : c.shade == 1 ? 0xBFE6FF : 0x8FD0F5;
+            int rgb = shades[Math.min(2, c.shade)];
             // The front of the growth catches the strike's colour.
             float front = growth - c.arrival;
             if (glint > 0.01f && front < 0.12f) {
@@ -109,7 +119,7 @@ public final class ThawFrost {
     private void build(int w, int h) {
         builtW = w;
         builtH = h;
-        unit = unitFor(h);
+        unit = unitFor.applyAsInt(h);
         int gw = w / unit + 1, gh = h / unit + 1;
         Random r = new Random(seed * 0x5DEECE66DL + 11);
         // One arrival per cell: the earliest any growth reaches it.

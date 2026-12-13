@@ -285,7 +285,9 @@ public class ThawScreen extends Screen {
                 ButcherAudio.muted(() -> fireEvents(at, sw, sh));
             }
         }
-        fireEvents(t, sw, sh);
+        // A lead ahead (ButcherAudio.LEAD_MS), so every strike is heard on its frame; the shards a strike throws are
+        // born at its own moment and are not drawn before it.
+        fireEvents(t + ButcherAudio.LEAD_MS, sw, sh);
 
         // The veil and every element fade up together at the start and out together at the
         // end, so the cutscene grows out of the game and dissolves back into it.
@@ -314,6 +316,8 @@ public class ThawScreen extends Screen {
         long v = vt(t);
         fillFull(g, sw, sh, argb(0.87f * master * com.butcher.render.ChopScene.dimScale, BACKDROP));
         drawVignette(g, sw, sh, t, master);
+        // Christmas: snow behind the ice, on the physical clock, so the Dye's freeze holds it in the air too.
+        com.butcher.render.SnowLayer.screen(g, "thaw", sw, sh, v, master);
 
         drawFlare(g, sw, sh, t, master);
         // A jackpot floating round the ice, on the far side of it.
@@ -768,6 +772,25 @@ public class ThawScreen extends Screen {
         meshes.add(ThawMeshes.iceFacing(true, cam.yawDeg(), cam.pitchDeg()), sheet, 0f, 0f, 0f, 0f, iceTint,
                 false, false, false);
         meshes.flush(g, iceX, iceY);
+        drawLights(g, sw, sh, t, cam, master);
+    }
+
+    /**
+     * Christmas: lights strung round the block (render/IceLights), going with it until it shatters. A loss dulls the ice
+     * and its lights go out one by one with it.
+     */
+    private void drawLights(GuiGraphicsExtractor g, int sw, int sh, long t, Camera cam, float master) {
+        if (!com.butcher.Seasonal.christmas()) return;
+        float dead = 0f;
+        if (tl.finale() == Finale.CRASH && t >= tl.finaleStart()) dead = clamp01((t - tl.finaleStart()) / 700f);
+        if (master <= 0.02f) return;
+        // Real 3D, in the block's own space and sorted among themselves; the ice is already drawn under them.
+        int tint = Math.round(255 * clamp01(master)) << 24 | 0xFFFFFF;
+        meshes.begin();
+        meshes.camera(cam);
+        com.butcher.render.IceLights.draw((mesh, x, y, z) -> meshes.add(mesh, com.butcher.render.art.ChristmasArt.TEX_BULB,
+                0f, x, y, z, tint, false, false, true), cam, t, dead);
+        meshes.flush(g, iceX, iceY);
     }
 
     /**
@@ -962,6 +985,7 @@ public class ThawScreen extends Screen {
         float gravity = 0.0011f * height / 360f;
         shards.removeIf(s -> t - s.born() > s.life());
         for (Shard s : shards) {
+            if (t < s.born()) continue;
             float u = t - s.born();
             float life = u / s.life();
             float x = s.x() + s.vx() * u;

@@ -44,6 +44,8 @@ public final class ButcherStats {
     /** Cutscenes actually played, which excludes any the player interrupted. */
     public int cutscenes;
 
+    /** Common pets: the only rarity the Scatha drops since SkyBlock 0.28. The other three are from before. */
+    public int petsCommon;
     public int petsRare;
     public int petsEpic;
     public int petsLegendary;
@@ -97,22 +99,35 @@ public final class ButcherStats {
     public int dianaDryStreak;
     public int worstDianaDryStreak;
 
+    private static boolean commonDiana(String creature) {
+        if (creature == null) return false;
+        return switch (creature) {
+            case "MINOS_HUNTER", "SIAMESE_LYNX", "STRANDED_NYMPH", "CRETAN_BULL", "HARPY", "GAIA_CONSTRUCT", "MINOTAUR" -> true;
+            default -> false;
+        };
+    }
+
     /** One Chopping Block played for real: a kill of {@code creature}, and {@code drop} if something dropped. */
     public void onDiana(String creature, String drop) {
         if (refused("diana", drop)) return;
         if (dianaKills == null) dianaKills = new java.util.HashMap<>();
         if (dianaDrops == null) dianaDrops = new java.util.HashMap<>();
         if (creature != null) dianaKills.merge(creature, 1, Integer::sum);
+        // The seven common creatures (0.4.1) only ever play for their own drop: that is no kill of the four, so it
+        // ends no dry streak and is no run for the Ledger's streaks - the drop itself is still counted and kept.
+        boolean common = commonDiana(creature);
         if (drop != null) {
             dianaDrops.merge(drop, 1, Integer::sum);
-            worstDianaDryStreak = Math.max(worstDianaDryStreak, dianaDryStreak);
-            dianaDryStreak = 0;
-        } else {
+            if (!common) {
+                worstDianaDryStreak = Math.max(worstDianaDryStreak, dianaDryStreak);
+                dianaDryStreak = 0;
+            }
+        } else if (!common) {
             dianaDryStreak++;
             worstDianaDryStreak = Math.max(worstDianaDryStreak, dianaDryStreak);
         }
         LedgerData l = ledger();
-        Ledger.run(l, drop != null);
+        if (!common) Ledger.run(l, drop != null);
         long at = System.currentTimeMillis();
         java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         Ledger.kill(l, "diana", at, zone);
@@ -267,10 +282,17 @@ public final class ButcherStats {
         return n;
     }
 
+    /**
+     * Fills in what other stats files know (water fishing's - SkyMaxx keeps its own): set by ButcherClient once that
+     * side has started, so the Ledger reads them as it reads ours.
+     */
+    public static java.util.function.Consumer<Facts> extraFacts;
+
     /** What the stats say, for the Ledger's rules. */
     public Facts facts() {
         Facts f = new Facts();
         f.scathaKills = kills;
+        f.petsCommon = petsCommon;
         f.petsRare = petsRare;
         f.petsEpic = petsEpic;
         f.petsLegendary = petsLegendary;
@@ -295,7 +317,30 @@ public final class ButcherStats {
                 if (s.drops != null) f.drops.put(e.getKey(), new java.util.HashMap<>(s.drops));
             }
         }
+        java.util.function.Consumer<Facts> extra = extraFacts;
+        if (extra != null) {
+            try {
+                extra.accept(f);
+            } catch (RuntimeException ex) {
+                com.butcher.ButcherClient.LOGGER.warn("The Ledger could not read water fishing's stats", ex);
+            }
+        }
         return f;
+    }
+
+    /**
+     * Water fishing's stats changed (a run counted, a late drop): stamps whatever they now reach. The first call reads
+     * them in silently, as the stats were the first time (undated, not announced).
+     */
+    public void waterChanged() {
+        LedgerData l = ledger();
+        if (!l.waterBackfilled) {
+            Ledger.refresh(facts(), l, System.currentTimeMillis(), true);
+            l.waterBackfilled = true;
+        } else {
+            stampCheck();
+        }
+        save();
     }
 
     // ---------------------------------------------------------------- the fail-safes (2026-10-16)
@@ -429,11 +474,11 @@ public final class ButcherStats {
         return had;
     }
 
-    /** Every stamp at its top grade (the Seraph's chapter, under maintenance, left out). */
+    /** Every stamp at its top grade (a chapter under maintenance left out). */
     public int testFill() {
         int n = 0;
         for (Stamp s : Ledger.STAMPS) {
-            if (s.chapter() == com.butcher.ledger.Chapter.SERAPH) continue;
+            if (s.chapter() == com.butcher.ledger.Chapter.SERAPH && com.butcher.Maintenance.SERAPH) continue;
             testGive(s, s.grades());
             n++;
         }
@@ -509,7 +554,7 @@ public final class ButcherStats {
     }
 
     public int pets() {
-        return petsRare + petsEpic + petsLegendary;
+        return petsCommon + petsRare + petsEpic + petsLegendary;
     }
 
     /** Every drop ever pulled out of a corpse, whatever it was. */
@@ -544,7 +589,7 @@ public final class ButcherStats {
     /**
      * A drop was revealed.
      *
-     * @param rarity "rare"/"epic"/"legendary" for a pet, otherwise null
+     * @param rarity "common" (the only one since SkyBlock 0.28), "rare", "epic" or "legendary" for a pet, otherwise null
      * @param blocked true for Dwarven O's rather than gemstones
      */
     public void onDrop(String rarity, boolean blocked) {
@@ -553,7 +598,9 @@ public final class ButcherStats {
             switch (rarity) {
                 case "legendary" -> petsLegendary++;
                 case "epic" -> petsEpic++;
-                default -> petsRare++;
+                case "rare" -> petsRare++;
+                // Common, or a rarity the pet did not say: only commons drop now.
+                default -> petsCommon++;
             }
             // A pet ends the streak. Record how bad it got before resetting, otherwise
             // the worst streak would only ever be the one currently running.
@@ -613,6 +660,7 @@ public final class ButcherStats {
         ButcherStats fresh = new ButcherStats();
         kills = fresh.kills;
         cutscenes = fresh.cutscenes;
+        petsCommon = fresh.petsCommon;
         petsRare = fresh.petsRare;
         petsEpic = fresh.petsEpic;
         petsLegendary = fresh.petsLegendary;
@@ -655,6 +703,7 @@ public final class ButcherStats {
         ButcherStats fresh = new ButcherStats();
         kills = fresh.kills;
         cutscenes = fresh.cutscenes;
+        petsCommon = fresh.petsCommon;
         petsRare = fresh.petsRare;
         petsEpic = fresh.petsEpic;
         petsLegendary = fresh.petsLegendary;

@@ -30,7 +30,7 @@ import java.util.List;
  *
  * <h2>Which way is the front</h2>
  *
- * The camera sits at +Z (see CLAUDE.md), so the face the player looks at is the +Z one, and
+ * The camera sits at +Z (see ModelProjection), so the face the player looks at is the +Z one, and
  * the Vanguard faces +Z too. Faces are written as corner, the edge the texture's u runs
  * along, the edge its v runs down, and the outward normal, with {@code v = u x n}: the front
  * is u along +X and v down -Y, which keeps every texture the right way round.
@@ -178,6 +178,31 @@ public final class ThawMeshes {
 
     /** The chunk's corners, for measuring what is actually drawn. */
     public static List<float[]> iceVertices() { return VERTICES; }
+
+    /**
+     * Where a ray out from the block's middle line at height {@code y}, heading {@code angle} round it (radians, 0 along
+     * +X, pi/2 along +Z), leaves the ice: {x, y, z, nx, ny, nz} - the point and the outward normal of the facet it leaves
+     * through. For laying things on the surface (Christmas's lights). The chunk is convex, so the nearest plane the ray
+     * crosses is the one it leaves by.
+     */
+    public static float[] surface(float y, double angle) {
+        float dx = (float) Math.cos(angle), dz = (float) Math.sin(angle);
+        float best = Float.MAX_VALUE;
+        float[] n = null;
+        for (float[] p : PLANES) {
+            float len = (float) Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+            float nx = p[0] / len, ny = p[1] / len, nz = p[2] / len;
+            float along = nx * dx + nz * dz;
+            if (along <= 1e-4f) continue;
+            float s = (p[3] - ny * y) / along;
+            if (s < best) {
+                best = s;
+                n = new float[]{nx, ny, nz};
+            }
+        }
+        if (n == null) return new float[]{0f, y, 0f, 0f, 1f, 0f};
+        return new float[]{dx * best, y, dz * best, n[0], n[1], n[2]};
+    }
 
     /** The front facet. */
     public static IceFacet frontFacet() {

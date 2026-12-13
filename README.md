@@ -21,7 +21,7 @@ and plays a short, fully animated cutscene over your game. Somewhere at the end 
 1-in-2,000 pet. Maybe it's gemstones. It's gemstones.
 
 It is, in short, a slot machine for loot you have already won (or haven't). Every animation is drawn and scored
-by the mod itself: real 3D models, pixel-art effects and a soundtrack synthesised live, with no texture packs or
+by the mod itself: real 3D models, hand-made effects and a soundtrack synthesised live, with no texture packs or
 sound files to download.
 
 ## The cutscenes
@@ -33,15 +33,19 @@ sound files to download.
 | Crystal Nucleus | **The Vault** or **The Gauntlet** | You place the fifth crystal. Pick your style: a vault door that opens on your haul, or a golden gauntlet that takes the crystals. Divan's Alloy, the Jade Dye and (in the Vault) the Quick Claw get their own endings. |
 | Diana's Mythological Ritual | **The Chopping Block** | A Sphinx, Minos Inquisitor, Manticore or King Minos dies, or a Minos Relic or Mythological Dye drops. Every big drop has its own ending. |
 | Inferno Demonlord IV | **Hellion** | Your own Demonlord dies. The shield cycles, the rods spin up, the dice get thrown. |
+| Voidgloom Seraph IV | **The Seraph's Glyph** | Your own Seraph dies. It holds the Yang Glyph between two End Crystals while the hitshield ticks its colours, then throws it; the beam's colour is the answer. The Judgement Core and the Byzantium Dye get their own endings. |
 | Revenant Horror V | **The Grave** | Your own Revenant dies (a tier IV only for its dye). The shovel digs, the coffin opens. |
 | Tarantula Broodfather V | **The Cocoon** | Your own Tarantula dies (a tier IV only for its dye). Something is wrapped up in silk. |
-| Crimson Isle lava fishing | **Eruption** | You kill Lord Jawbus, a Thunder, a Ragnarok or a Fiery Scuttler (Plhlegblast only gets one for the Carmine Dye). |
+| Sven Packmaster V | **The Hunt** | Your own Packmaster Soul dies (tier IV only for its drops, lower tiers only for its dye). Its soul runs through the woods and howls on a rock under the moon. The Celeste Dye gets a whole fight with a wolf made of stars. |
+| Floor VII / Master Mode VII | **Necron's Chest** | You claim a rare drop from the Bedrock Chest. The four Wither Lords' fires light it, then the lid goes up. |
+| Crimson Isle lava fishing | **Eruption** | You kill Lord Jawbus, a Thunder, a Ragnarok or a Fiery Scuttler (Plhlegblast only gets one for the Carmine Dye). Two at once play side by side. |
+| Water fishing | **The Totem** | You kill a Wiki Tiki. Four masks turn; the top one is your drop. Two at once play side by side. |
+| Water fishing | **The Rifle** | You kill a Titanoboa. A rifle shoots the snake down to its drop. |
 | Fishing Festival | **Fin** | A quick pop-up when a Great White Shark gives you a Megalodon or a Shark Tooth, and an even quicker one when it doesn't. |
 | Dwarven Mines | **Wisp** | A quick pop-up when a Ghost drops Sorrow or Plasma. |
 | Crystal Hollows | **The Automaton** | A quick pop-up when an Automaton drops one of its robot parts. |
 | The End | **Summoning Eye** | A quick pop-up when a Special Zealot drops a Summoning Eye. |
 | The Garden | **Crop Fever and visitors** | A glow while Crop Fever lasts, a pop-up for each of its drops, and one for a visitor's big reward. |
-| Voidgloom Seraph IV | **The Seraph's Glyph** | 🚧 *Under maintenance.* It's being polished and is switched off in this release. |
 
 ### The rules of the house
 
@@ -76,7 +80,7 @@ Type **`/butcher`** (or use Mod Menu's *Configure* button) to open the settings.
 - **Sound**: every volume, and whether the game is muted, quieter or untouched while a cutscene plays.
 - **Stats**: your dry streaks and drops, per source. Only real kills count, so the number of Scathas since your
   last pet is, unfortunately, accurate.
-- **Ledger**: The Butcher's Ledger, a leather-bound book of 178 ink stamps with a chapter per animation. Kill
+- **Ledger**: The Butcher's Ledger, a leather-bound book of 233 ink stamps with a chapter per animation. Kill
   counts, every rare drop, and the luck you'd rather not talk about: a pet in your first ten kills of the day, two in
   a row, a drop at 3 AM, a dry streak worth framing. Tiered stamps are graded like beef: Select, Choice, Prime and A5
   Wagyu. They take real effort, and some are secret until you earn them. Everything your stats already prove is
@@ -150,8 +154,9 @@ Run `./gradlew build` (`.\gradlew.bat build` on Windows) and the jar ends up in 
 
 ## Credits
 
-- The HUD fade, the gameplay window and the HUD-hiding approach are adapted from **SkyMaxx** (MIT; its notice is in
-  the jar's `LICENSE`).
+- The Wiki Tiki's totem and the Titanoboa's rifle are **Rachie**'s, from their mod **SkyMaxx**, merged into Butcher
+  with their permission. The HUD fade, the gameplay window, the HUD-hiding approach and holding the game's sounds back
+  come from SkyMaxx too (MIT; its notice is in the jar's `LICENSE`).
 - Scatha detection follows **Scatha-Pro**'s approach.
 - Item and creature head skins and item IDs come from the **NEU item repository**. The Vanguard loot weights are
   cross-checked against **SkyOcean** and the SkyBlock wiki.
@@ -167,6 +172,8 @@ share your build, modify it or reuse its code or art without asking.
 
 **Ricky** ([therickshow](https://github.com/therickshow)) came up with and created the Revenant and Tarantula cutscenes
 (The Grave and The Cocoon), The Garden, the Summoning Eye and the Automatons.
+
+**Rachie** made the Wiki Tiki and Titanoboa cutscenes (SkyMaxx).
 
 ---
 

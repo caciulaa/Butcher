@@ -334,6 +334,8 @@ public final class NucleusScene {
         float master = tl.master(t) * outK;
         c.fill(0, 0, w, h, ChopScene.alpha(0.8f * master * ChopScene.dimScale) | 0x07060A);
         if (master <= 0.01f || !textured) return;
+        // Behind the spotlight the vault is frozen, and so is its snow.
+        Snow.screen(c::fill, w, h, SlayerFx.gridFor(h), t, master);
         Baked bk = baked;
         if (bk == null || bk.w != w || bk.h != h) {
             ready(w, h);
@@ -413,6 +415,10 @@ public final class NucleusScene {
         if (opened) place(c, "nucleus_rock_open", bk, openRock, master);
         else place(c, "nucleus_rock", bk, bk.rock, master);
         for (Crystal cr : all) place(c, "nucleus_glow_" + cr.ordinal(), bk, bk.glow[cr.ordinal()], master * NucleusTimeline.vein(cr.ordinal(), t));
+        if (com.butcher.Seasonal.christmas()) {
+            wreath(c, -96f, 77f, master);
+            wreath(c, 96f, 75f, master);
+        }
         if (opened) interior(c, tl, t);
         seam(c, tl, t);
         paint(c, tl, t, false, opened, w, h, master);
@@ -452,6 +458,68 @@ public final class NucleusScene {
         // Into the dark of the doorway, to black, and the cut.
         if (dive > 0f) c.fill(0, 0, w, h, ChopScene.alpha(clamp01(dive * 1.3f)) | 0x050407);
         ChopScene.sceneAlpha = 1f;
+    }
+
+    /** A wreath's outer radius, in model units (a texel of the blocks is one). */
+    private static final int WREATH_R = 10;
+    /** Its bow, under the ring: R bow, r the knot, T a tail. */
+    private static final String[] WREATH_BOW = {"RRR.RRR", "RRRrRRR", ".RRrRR.", "..T.T..", "..T.T..", ".T...T."};
+
+    /**
+     * Christmas: a wreath on the front of a brick tower either side of the door, centred on ({@code mx}, {@code my}) -
+     * the door itself is all sockets and dial. Pixel art at the blocks' own texel size, every screen cell asking which
+     * texel it is over (the wall faces the camera, so the inverse is a 2 x 2 solve), merged into runs along each row.
+     */
+    private static void wreath(ChopScene.Canvas c, float mx, float my, float master) {
+        float z = 16.2f;
+        float[] o = at(mx, my, z), ex = at(mx + 1f, my, z), ey = at(mx, my + 1f, z);
+        float ax = ex[0] - o[0], ay = ex[1] - o[1], bx = ey[0] - o[0], by = ey[1] - o[1];
+        float det = ax * by - ay * bx;
+        if (Math.abs(det) < 1e-4f) return;
+        float reach = (WREATH_R + WREATH_BOW.length + 1) * (Math.abs(ax) + Math.abs(bx) + Math.abs(ay) + Math.abs(by));
+        float U = SlayerFx.U;
+        int gx0 = (int) Math.floor((o[0] - reach) / U), gx1 = (int) Math.ceil((o[0] + reach) / U);
+        int gy0 = (int) Math.floor((o[1] - reach) / U), gy1 = (int) Math.ceil((o[1] + reach) / U);
+        int a = Math.round(255 * clamp01(master)) << 24;
+        for (int gy = gy0; gy <= gy1; gy++) {
+            int runStart = 0, runRgb = -1;
+            for (int gx = gx0; gx <= gx1 + 1; gx++) {
+                int rgb = -1;
+                if (gx <= gx1) {
+                    float sx = (gx + 0.5f) * U - o[0], sy = (gy + 0.5f) * U - o[1];
+                    float u = (sx * by - sy * bx) / det, v = (ax * sy - ay * sx) / det;
+                    rgb = wreathTexel((int) Math.floor(u), (int) Math.floor(v));
+                }
+                if (rgb != runRgb) {
+                    if (runRgb >= 0) SlayerFx.cells(c, runStart, gy, gx - runStart, 1, a | runRgb);
+                    runStart = gx;
+                    runRgb = rgb;
+                }
+            }
+        }
+    }
+
+    /** The wreath's texel ({@code i}, {@code j}) from its centre, y up: a colour, or -1 for none. */
+    static int wreathTexel(int i, int j) {
+        float x = i + 0.5f, y = j + 0.5f;
+        float d = (float) Math.sqrt(x * x + y * y);
+        // The bow, hanging over the bottom of the ring.
+        int row = -j - (WREATH_R - 3), col = i + WREATH_BOW[0].length() / 2;
+        if (row >= 0 && row < WREATH_BOW.length && col >= 0 && col < WREATH_BOW[0].length()) {
+            char ch = WREATH_BOW[row].charAt(col);
+            if (ch == 'R') return row == 0 ? 0xE0353A : 0xC0202A;
+            if (ch == 'r') return 0x7A1018;
+            if (ch == 'T') return 0xA81A24;
+        }
+        if (d > WREATH_R + 0.6f || d < WREATH_R - 6.6f) return -1;
+        // A dark rim inside and out, so it reads against the brick.
+        if (d > WREATH_R - 0.4f || d < WREATH_R - 5.6f) return 0x0E2A16;
+        float n = ChopScene.rnd(i * 31 + 7, j * 17 + 3);
+        // Snow lying on the top of the ring.
+        if (y > 0f && d > WREATH_R - 2.4f && y > d * 0.55f && n < 0.75f) return n < 0.35f ? 0xFFFFFF : 0xDCE6F5;
+        if (n < 0.07f) return 0xD42A2E;                          // berries
+        if (n < 0.1f) return 0xF2C230;                           // a gold bauble
+        return n < 0.4f ? 0x1F5A2E : n < 0.75f ? 0x2E7D3A : 0x4FA04A;
     }
 
     private static float clamp01(float v) {

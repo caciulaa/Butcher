@@ -46,7 +46,10 @@ public final class HellionDrops {
         return lastTier != null && System.currentTimeMillis() - lastTierAt < 10_000 ? lastTier : null;
     }
 
-    /** A tier word's colour as Hypixel's chat gives it (RNGesus dark purple, crazy rare pink, very rare blue, rare gold). */
+    /**
+     * A tier word's colour as Hypixel's chat gives it (insane / RNGesus dark purple, crazy rare pink, very rare blue,
+     * rare gold).
+     */
     public static int tierColour(String tier) {
         if (tier == null) return 0xAA00AA;
         return switch (tier) {
@@ -57,7 +60,13 @@ public final class HellionDrops {
         };
     }
 
-    private static final String[] TIERS = {"PRAY TO RNGESUS DROP!", "CRAZY RARE DROP!", "VERY RARE DROP!", "RARE DROP!"};
+    /**
+     * Every slayer drop tier, rarest first. "INSANE DROP!" is the top one now (seen 2026-10-24: "INSANE DROP! (Judgement
+     * Core) (+145% ✯ Magic Find)" - the Judgement Core was "PRAY TO RNGESUS" before). Missing it, the Warden Heart and
+     * the Judgement Core were never read and their kills played as busts (a follower, 2026-11-13).
+     */
+    private static final String[] TIERS = {"INSANE DROP!", "PRAY TO RNGESUS DROP!", "CRAZY RARE DROP!", "VERY RARE DROP!",
+            "RARE DROP!"};
 
     /** The item a slayer drop line names, or null if the line is not one: "(Scorched Power Crystal)" -> "Scorched Power Crystal". */
     public static String item(String plain) {

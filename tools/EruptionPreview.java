@@ -30,6 +30,7 @@ public final class EruptionPreview {
         String van = System.getProperty("vanilla"), skins = System.getProperty("skins");
         Map<String, BufferedImage> tex = new HashMap<>();
         BufferedImage lava = argb(ImageIO.read(new File(van, "lava_still.png")));
+        tex.putAll(com.butcher.render.art.ChristmasArt.textures());
         tex.put(EruptionScene.TEX_LAVA, lava);
         BufferedImage white = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) white.setRGB(x, y, 0xFFFFFFFF);

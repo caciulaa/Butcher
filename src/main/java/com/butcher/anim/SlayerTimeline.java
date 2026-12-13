@@ -3,7 +3,8 @@ package com.butcher.anim;
 import com.butcher.render.DropArt;
 
 /**
- * The clock of the Revenant Horror's cutscene (The Grave) and the Tarantula Broodfather's (The Cocoon) - pure, so
+ * The clock of the Revenant Horror's cutscene (The Grave), the Tarantula Broodfather's (The Cocoon) and the Sven
+ * Packmaster's (The Hunt) - pure, so
  * tools/SlayerTest and the offline preview run the same frames. Built on a viewer's fork (2026-10-26), rebuilt the
  * Hellion way: it opens on every kill of the player's own tier V boss with the drop still unknown, and nothing before
  * {@link #REVEAL} depends on it (SlayerTest hashes every draw call for every drop on several seeds).
@@ -16,25 +17,60 @@ import com.butcher.render.DropArt;
  * </pre>
  *
  * The user's calls (2026-10-26): busts short, no colour cycle before the reveal (it took too long), and every drop worth
- * 8M or more its own ending - the dyes the grandest. Tier IV plays only for its dye, which arrives known.
+ * 8M or more its own ending - the dyes the grandest. Tier IV plays only for its dye, which arrives known (the Sven's tier
+ * IV plays every win known - {@link Boss#winsFrom}).
  */
 public final class SlayerTimeline {
 
     public enum Boss {
-        REVENANT("Revenant Horror", "revenant"), TARANTULA("Tarantula Broodfather", "tarantula");
+        REVENANT("Revenant Horror", "revenant", 5, 5), TARANTULA("Tarantula Broodfather", "tarantula", 5, 5),
+        /**
+         * The Hunt. Tier V (the Packmaster Soul, SkyBlock 0.28, 2026-12-08) is its top: every tier V kill plays. Tier IV
+         * plays its wins once they have dropped, with no bust - it had every kill until tier V came out, and its table
+         * still holds the Overflux Capacitor. Tier III and under only for the dye.
+         */
+        SVEN("Sven Packmaster", "sven", 5, 4),
+        /**
+         * Necron's Chest - Floor VII and Master Mode Floor VII's reward chest, on the slayers' clock. Not a slayer: it
+         * opens when a claimed chest's rare item reaches the inventory, its outcome known, and only for a win.
+         */
+        NECRON("Necron", "dungeon", 7, 7);
 
         public final String title;
         /** Its key in the stats, the bust setting and the menu. */
         public final String key;
+        /** The tier whose every kill plays; the tiers under it play only for the boss's dye (and see {@link #winsFrom}). */
+        public final int top;
+        /** The lowest tier whose wins play once they have dropped, known, never a bust; under it only the dye plays. */
+        public final int winsFrom;
 
-        Boss(String title, String key) {
+        Boss(String title, String key, int top, int winsFrom) {
             this.title = title;
             this.key = key;
+            this.top = top;
+            this.winsFrom = winsFrom;
+        }
+
+        /** Whether a known drop from a tier under {@link #top} plays: the dye from any tier, any win from {@link #winsFrom}. */
+        public boolean playsBelowTop(int tier, Drop d) {
+            return d.dye() || (d.win() && tier >= winsFrom);
         }
     }
 
     /** How a win ends. PLAIN is the shared one; the rest are a drop's own. */
-    public enum Ending { BUST, PLAIN, DEEP_DARK, WAKE, GRAB, REAPER, SHREDDED, THOUSAND_EYES, RED_THREAD, DIGESTED, HUSK }
+    public enum Ending { BUST, PLAIN, DEEP_DARK, WAKE, GRAB, REAPER, SHREDDED, THOUSAND_EYES, RED_THREAD, DIGESTED, HUSK,
+        /** The Hunt: the Overflux Capacitor - the storm finds where it fell and charges the ground. */
+        STORM,
+        /** The Hunt: the Celeste Dye - the moon turns celeste, the pups howl, and it lets the dye down on its light. */
+        MOON,
+        /** Necron's Chest: a blade scroll - each its own flourish (an implosion, a warp, a shield). */
+        SCROLL,
+        /** Necron's Chest: Necron's Handle - the four Wither Lords' fires poured into the chest. */
+        LORDS,
+        /** Necron's Chest: the Dark Claymore - the lid blown off and the blade driven into the floor. */
+        CLAYMORE,
+        /** Necron's Chest: the Necron Dye - every fire turns Necron's red and the floor cracks with it. */
+        CRIMSON }
 
     /** Every outcome. A boss's drops are in worth order, cheapest first; {@link #BUST} is any other drop or none. */
     public enum Drop {
@@ -45,7 +81,8 @@ public final class SlayerTimeline {
         SMITE_VII(Boss.REVENANT, "Smite VII", "ENCHANTMENT_SMITE_7", Ending.PLAIN, DropArt.glinting("minecraft:enchanted_book"), 0xAA00AA, 0.035),
         SEVERED_HAND(Boss.REVENANT, "Severed Hand", "SEVERED_HAND", Ending.GRAB, DropArt.head("revtara", "SEVERED_HAND"), 0xFFAA00, 0.049),
         SCYTHE_BLADE(Boss.REVENANT, "Scythe Blade", "SCYTHE_BLADE", Ending.REAPER, DropArt.glinting("minecraft:diamond"), 0xFFAA00, 0.105),
-        SHARD_OF_THE_SHREDDED(Boss.REVENANT, "Shard of the Shredded", "SHARD_OF_THE_SHREDDED", Ending.SHREDDED, DropArt.head("revtara", "SHARD_OF_THE_SHREDDED"), 0xFFAA00, 0.056),
+        // Hypixel renamed it from "Shard of the Shredded" when hunting shards came in; the NEU id kept the old name.
+        SHARD_OF_THE_SHREDDED(Boss.REVENANT, "Shredded Sinew", "SHARD_OF_THE_SHREDDED", Ending.SHREDDED, DropArt.head("revtara", "SHARD_OF_THE_SHREDDED"), 0xFFAA00, 0.056),
         WARDEN_HEART(Boss.REVENANT, "Warden Heart", "WARDEN_HEART", Ending.DEEP_DARK, DropArt.head("revtara", "WARDEN_HEART"), 0xFFAA00, 0.014),
         MATCHA_DYE(Boss.REVENANT, "Matcha Dye", "DYE_MATCHA", Ending.WAKE, DropArt.head("revtara", "DYE_MATCHA"), 0x00AA00, 0.0004),
         // ---- the Tarantula (Primordial Broodfather's table)
@@ -57,6 +94,26 @@ public final class SlayerTimeline {
         DIGESTED_MOSQUITO(Boss.TARANTULA, "Digested Mosquito", "DIGESTED_MOSQUITO", Ending.DIGESTED, DropArt.model("minecraft:rotten_flesh"), 0xFFAA00, 0.071),
         PRIMORDIAL_EYE(Boss.TARANTULA, "Primordial Eye", "PRIMORDIAL_EYE", Ending.THOUSAND_EYES, DropArt.head("revtara", "PRIMORDIAL_EYE"), 0xFFAA00, 0.014),
         BRICK_RED_DYE(Boss.TARANTULA, "Brick Red Dye", "DYE_BRICK_RED", Ending.RED_THREAD, DropArt.head("revtara", "DYE_BRICK_RED"), 0xFF5555, 0.0004),
+        // ---- the Sven Packmaster (tier V's table, the wiki 2026-12-13; prices that day, cheapest first). The seven from
+        // Bowl of Fresh Air on came with tier V (SkyBlock 0.28); the Vengeful Monarch Necklace is crafted, never dropped.
+        RED_CLAW_EGG(Boss.SVEN, "Red Claw Egg", "RED_CLAW_EGG", Ending.PLAIN, DropArt.model("minecraft:mooshroom_spawn_egg"), 0xAA00AA, 0.2),
+        GRIZZLY_SALMON(Boss.SVEN, "Grizzly Salmon", "GRIZZLY_BAIT", Ending.PLAIN, DropArt.model("minecraft:salmon"), 0x5555FF, 0.1),
+        BOWL_OF_FRESH_AIR(Boss.SVEN, "Bowl of Fresh Air", "BOWL_OF_FRESH_AIR", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/bowl_of_fresh_air"), 0xAA00AA, 0.1),
+        OVERFLUX_CAPACITOR(Boss.SVEN, "Overflux Capacitor", "OVERFLUX_CAPACITOR", Ending.STORM, DropArt.glinting("minecraft:quartz"), 0xAA00AA, 0.1),
+        EVER_REGENERATING_HEART(Boss.SVEN, "Ever Regenerating Heart", "EVER_REGENERATING_HEART", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/ever_regenerating_heart"), 0xFFAA00, 0.15),
+        NATURE_SPIRIT(Boss.SVEN, "Nature Spirit", "NATURE_SPIRIT", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/nature_spirit"), 0xFFAA00, 0.075),
+        SLAYENT_RING(Boss.SVEN, "Slayen't Ring", "SLAYENT_RING", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/slayent_ring"), 0xAA00AA, 0.15),
+        POINTY_EYE(Boss.SVEN, "Pointy Eye", "POINTY_EYE", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/pointy_eye"), 0xFFAA00, 0.075),
+        PLASMA_NUCLEUS(Boss.SVEN, "Plasma Nucleus", "PLASMA_NUCLEUS", Ending.PLAIN, DropArt.model("minecraft:purple_dye"), 0xFFAA00, 0.02),
+        SOUL_OF_THE_OMEGA(Boss.SVEN, "Soul of the Omega", "SOUL_OF_THE_OMEGA", Ending.PLAIN, DropArt.model("hypixel_skyblock:item/slayer/wolf/spirit_of_the_omega"), 0xFFAA00, 0.03),
+        CELESTE_DYE(Boss.SVEN, "Celeste Dye", "DYE_CELESTE", Ending.MOON, DropArt.head("slayer", "DYE_CELESTE"), 0x55FFFF, 0.001),
+        // ---- Necron's Chest (F7 / M7's Bedrock Chest; the wiki's lower chances, 2026-11 - they vary by floor and score)
+        WITHER_SHIELD(Boss.NECRON, "Wither Shield", "WITHER_SHIELD_SCROLL", Ending.SCROLL, DropArt.glinting("minecraft:writable_book"), 0xAA00AA, 0.13),
+        SHADOW_WARP(Boss.NECRON, "Shadow Warp", "SHADOW_WARP_SCROLL", Ending.SCROLL, DropArt.glinting("minecraft:writable_book"), 0xAA00AA, 0.13),
+        IMPLOSION(Boss.NECRON, "Implosion", "IMPLOSION_SCROLL", Ending.SCROLL, DropArt.glinting("minecraft:writable_book"), 0xAA00AA, 0.13),
+        NECRONS_HANDLE(Boss.NECRON, "Necron's Handle", "NECRON_HANDLE", Ending.LORDS, DropArt.glinting("minecraft:stick"), 0xFFAA00, 0.1),
+        DARK_CLAYMORE(Boss.NECRON, "Dark Claymore", "DARK_CLAYMORE", Ending.CLAYMORE, DropArt.model("hypixel_skyblock:item/uncategorized/dark_claymore"), 0xFFAA00, 0.08),
+        NECRON_DYE(Boss.NECRON, "Necron Dye", "DYE_NECRON", Ending.CRIMSON, DropArt.head("dungeon", "DYE_NECRON"), 0xFF5555, 0.04),
         // ---- both: whose it is, the boss says
         PARAGON(null, "Paragon Shard", "SHARD_PARAGON", Ending.PLAIN, DropArt.head("slayer", "Paragon Shard"), 0xFF55FF, 0.5);
 
@@ -68,7 +125,7 @@ public final class SlayerTimeline {
         public final Ending ending;
         public final DropArt art;
         public final int colour;
-        /** Its chance at tier V, in percent (the wiki, 2026-10-23), 0 for none. */
+        /** Its chance at the boss's top tier, in percent (the wiki: 2026-10-23, the Sven's 2026-12-13), 0 for none. */
         public final double chance;
 
         Drop(Boss boss, String title, String priceId, Ending ending, DropArt art, int colour, double chance) {
@@ -86,11 +143,12 @@ public final class SlayerTimeline {
         }
 
         public boolean from(Boss b) {
-            return this == BUST || boss == null || boss == b;
+            // The Paragon Shard is the slayers' only.
+            return this == BUST || boss == b || (boss == null && b != Boss.NECRON);
         }
 
         public boolean dye() {
-            return this == MATCHA_DYE || this == BRICK_RED_DYE;
+            return this == MATCHA_DYE || this == BRICK_RED_DYE || this == CELESTE_DYE || this == NECRON_DYE;
         }
 
         /** "1 in 7,143": its chance as odds, or null. */
@@ -105,6 +163,8 @@ public final class SlayerTimeline {
     public static final long APPEAR = 600;
     public static final long[] BEATS = {1000, 1720, 2330, 2840};
     public static final long REVEAL = 3700;
+    /** The Celeste Dye's fight's length to the showcase, in real time: render/CelesteFight.ARRIVE_REAL (SlayerTest checks), kept here so anim stays pure. */
+    public static final long MOON_ARRIVE = 25447;
     /** A bust is over this long after the reveal. */
     public static final long BUST_LENGTH = 1150;
     public static final long FADE = 600;
@@ -158,11 +218,13 @@ public final class SlayerTimeline {
     public long arrive() {
         return REVEAL + switch (ending()) {
             case BUST, PLAIN -> 800;
-            case GRAB, SHREDDED, DIGESTED, HUSK -> 2200;
+            case GRAB, SHREDDED, DIGESTED, HUSK, SCROLL -> 2200;
             // The scythe: dropped in, drawn back, the swing, and the stone's top tipping off and landing.
             case REAPER -> 2500;
-            case DEEP_DARK, THOUSAND_EYES -> 4200;
-            case WAKE, RED_THREAD -> 5400;
+            case DEEP_DARK, THOUSAND_EYES, STORM, LORDS, CLAYMORE -> 4200;
+            case WAKE, RED_THREAD, CRIMSON -> 5400;
+            // The Celeste Dye's fight, "Moonfang": the user asked for a whole battle, ~30 s (render/CelesteFight.ARRIVE).
+            case MOON -> MOON_ARRIVE;
         };
     }
 
@@ -170,7 +232,7 @@ public final class SlayerTimeline {
         if (!drop.win()) return REVEAL + BUST_LENGTH;
         long hold = switch (ending()) {
             case PLAIN -> 3000;
-            case GRAB, REAPER, SHREDDED, DIGESTED, HUSK -> 3400;
+            case GRAB, REAPER, SHREDDED, DIGESTED, HUSK, SCROLL -> 3400;
             default -> 4200;
         };
         return arrive() + hold;
@@ -221,8 +283,8 @@ public final class SlayerTimeline {
         if (!drop.win()) return 0f;
         if (drop.dye()) return 1f;
         return switch (drop.ending) {
-            case DEEP_DARK, THOUSAND_EYES -> 0.85f;
-            case GRAB, REAPER, SHREDDED, DIGESTED, HUSK -> 0.6f;
+            case DEEP_DARK, THOUSAND_EYES, STORM, LORDS, CLAYMORE -> 0.85f;
+            case GRAB, REAPER, SHREDDED, DIGESTED, HUSK, SCROLL -> 0.6f;
             default -> drop == Drop.ENSNARED_SNAIL || drop == Drop.PARAGON ? 0.4f : 0.25f;
         };
     }

@@ -4,7 +4,7 @@
 
 Reads docs/ledger_stamps.xlsx (sheet "Stamps": ID, Chapter, Stamp name, What earns it, Kind, four tier columns,
 Hidden?, Backfill, Keep?, notes, Hint) and writes src/main/java/com/butcher/ledger/StampTable.java. Rows with Keep? = No
-are left out. Edit the sheet and re-run this rather than editing StampTable.java, or the next run wipes the change.
+are left out; Keep? = Retired stays in the table, shown only to whoever earned it (it can no longer be earned anew). Edit the sheet and re-run this rather than editing StampTable.java, or the next run wipes the change.
 
 What each stamp *counts* is code, keyed by its ID, in Ledger.value - a new ID needs a line there too, or it can
 only ever be awarded as an event (Ledger.award).
@@ -33,14 +33,15 @@ def main():
         sid = r[col["ID"]]
         if not sid:
             continue
-        if str(r[col["Keep?"]] or "Yes").strip().lower() == "no":
+        keep = str(r[col["Keep?"]] or "Yes").strip().lower()
+        if keep == "no":
             continue
         tiers = [r[col[h]] for h in head if h and str(h).startswith("Tier")]
         tiers = [int(t) for t in tiers if t not in (None, "")]
         rows.append((str(sid).strip(), str(r[col["Chapter"]]).strip().upper(), r[col["Stamp name"]],
                      r[col["What earns it"]], str(r[col["Kind"]] or "Single").strip().lower() == "tiered",
                      tiers, str(r[col["Hidden?"]] or "No").strip().lower() == "yes",
-                     r[col[HINT]] if HINT in col else None))
+                     r[col[HINT]] if HINT in col else None, keep == "retired"))
     lines = [
         "package com.butcher.ledger;",
         "",
@@ -56,9 +57,9 @@ def main():
         "    static final List<Stamp> ALL = List.of(",
     ]
     body = []
-    for sid, ch, name, desc, tiered, tiers, hidden, hint in rows:
+    for sid, ch, name, desc, tiered, tiers, hidden, hint, retired in rows:
         t = "new long[]{" + ", ".join(str(x) + "L" for x in tiers) + "}"
-        body.append(f"            new Stamp({jstr(sid)}, Chapter.{ch}, {jstr(name)}, {jstr(desc)}, {str(tiered).lower()}, {t}, {str(hidden).lower()}, {jstr(hint)})")
+        body.append(f"            new Stamp({jstr(sid)}, Chapter.{ch}, {jstr(name)}, {jstr(desc)}, {str(tiered).lower()}, {t}, {str(hidden).lower()}, {jstr(hint)}, {str(retired).lower()})")
     lines.append(",\n".join(body))
     lines += ["    );", "}", ""]
     with open(OUT, "w", encoding="utf-8") as f:

@@ -39,7 +39,7 @@ public class LedgerTest {
     }
 
     /** The stamps whose value is an event, kept by award() - the rest are counted from the stats. */
-    static final Set<String> EVENTS = Set.of("house_hot_streak", "house_night_shift", "house_jackpot_777",
+    static final Set<String> EVENTS = Set.of("house_hot_streak", "house_night_shift", "house_jackpot_777", "seraph_eye_contact",
             "scatha_back_to_back", "vg_negative_equity", "vg_in_the_black", "diana_shared_custody", "lava_jaw_dropping",
             "fin_bigger_fish", "scatha_beginners_luck", "house_big_ticket", "fin_feeding_frenzy", "wisp_double_haunting", "wisp_poltergeist",
             "wisp_matched_pair", "wisp_witching_hour",
@@ -53,7 +53,11 @@ public class LedgerTest {
             "eye_full_altar", "eye_marathon", "eye_double_vision", "eye_rude_awakening", "eye_red_eye", "eye_wink",
             "eye_first_light",
             // The Crystal Nucleus (2026-11-01).
-            "nuc_double_dip");
+            "nuc_double_dip",
+            // The Ender Dragons (2026-11-13).
+            "dragon_legend",
+            // Necron's Chest (2026-12-13).
+            "necron_overtime");
 
     static final ZoneId UTC = ZoneOffset.UTC;
 
@@ -76,9 +80,7 @@ public class LedgerTest {
                 for (int i = 1; i < s.tiers().length; i++) check(s.id() + " tiers rise", s.tiers()[i] > s.tiers()[i - 1]);
             }
         }
-        for (Chapter c : Chapter.values()) {
-            if (c != Chapter.SERAPH) check("chapter " + c + " has stamps", !Ledger.chapter(c).isEmpty());
-        }
+        for (Chapter c : Chapter.values()) check("chapter " + c + " has stamps", !Ledger.chapter(c).isEmpty());
 
         // ---- every counted stamp is wired to a number: with everything at plenty, it reads more than 0
         Facts rich = rich();
@@ -105,6 +107,8 @@ public class LedgerTest {
         String ghost = Files.readString(Path.of("src/main/java/com/butcher/detect/GhostDrops.java"));
         String diana = Files.readString(Path.of("src/main/java/com/butcher/render/DianaItems.java"));
         for (String n : HELLION) check("Hellion names " + n, hellion.contains("\"" + n + "\""));
+        String seraph = Files.readString(Path.of("src/main/java/com/butcher/anim/SeraphTimeline.java"));
+        for (String n : SERAPH) check("Seraph names " + n, seraph.contains("\"" + n + "\""));
         for (String n : ERUPTION) check("Eruption names " + n, eruption.contains("\"" + n + "\""));
         String vanguard = Files.readString(Path.of("src/main/java/com/butcher/detect/vanguard/VanguardLoot.java"));
         for (String n : List.of("Caged Wisp", "Frozen Scute", "Skeleton Key")) {
@@ -113,13 +117,14 @@ public class LedgerTest {
         String chop = Files.readString(Path.of("src/main/java/com/butcher/anim/ChopTimeline.java"));
         check("Diana creature INQUISITOR", chop.contains("INQUISITOR"));
         for (com.butcher.ledger.Chapter c : com.butcher.ledger.Chapter.values()) {
-            if (c == com.butcher.ledger.Chapter.SERAPH) continue;
             check("10 or more stamps in " + c, Ledger.chapter(c).size() >= 10, Ledger.chapter(c).size() + "");
         }
         for (String n : List.of("Megalodon", "Great White Shark Tooth")) check("Fin names " + n, shark.contains("\"" + n + "\""));
         String slayer = Files.readString(Path.of("src/main/java/com/butcher/anim/SlayerTimeline.java"));
         for (String n : REVENANT) check("Revenant names " + n, slayer.contains("\"" + n + "\""));
         for (String n : TARANTULA) check("Tarantula names " + n, slayer.contains("\"" + n + "\""));
+        for (String n : SVEN) check("Sven names " + n, slayer.contains("\"" + n + "\""));
+        for (String n : NECRON) check("Necron names " + n, slayer.contains("\"" + n + "\""));
         String automaton = Files.readString(Path.of("src/main/java/com/butcher/detect/AutomatonDrops.java"));
         for (String n : AUTOMATON) check("Automaton names " + n, automaton.contains("\"" + n + "\""));
         String popups = Files.readString(Path.of("src/main/java/com/butcher/Popups.java"));
@@ -129,11 +134,25 @@ public class LedgerTest {
         for (String n : List.of("Copper Dye", "Wild Strawberry Dye", "Space Helmet")) {
             check("Garden names " + n, visitors.contains("\"" + n + "\""));
         }
+        String water = Files.readString(Path.of("src/main/java/com/butcher/skymaxx/config/DropItem.java"));
+        for (String n : List.of("Tiki Mask", "Troubled Bubble", "Bobbin' Scriptures", "Aquamarine Dye", "Condensed Lily Pad",
+                "Titanoboa Shed", "Snake Eyes")) {
+            check("water fishing names " + n, water.contains("\"" + n + "\""));
+        }
+        String skymaxx = Files.readString(Path.of("src/main/java/com/butcher/skymaxx/SkyMaxx.java"));
+        for (String n : List.of("Tiki Mask", "Troubled Bubble", "Condensed Lily Pad", "Titanoboa Shed", "Snake Eyes")) {
+            check("the Ledger's filler names " + n, skymaxx.contains("\"" + n + "\""));
+        }
+        String egg = Files.readString(Path.of("src/main/java/com/butcher/anim/EggTimeline.java"));
+        for (String n : List.of("Dragon Claw", "Aspect of the Dragons", "Dragon Horn", "Dragon Chestplate", "Ender Dragon",
+                "Pearlescent Dye")) {
+            check("Egg names " + n, egg.contains("\"" + n + "\""));
+        }
         String fever = Files.readString(Path.of("src/main/java/com/butcher/detect/CropFever.java"));
         check("Crop Fever's top tier reads Pray to RNGesus", fever.contains("PRAY TO RNGESUS DROP") && fever.contains("\"RNGesus\""));
         for (String n : List.of("Sorrow", "Plasma")) check("Wisp names " + n, ghost.contains("\"" + n + "\""));
         for (String n : List.of("Brain Food", "Chimera I", "Fateful Stinger", "Manti-core", "Crown of Greed",
-                "Shimmering Wool", "Minos Relic", "Mythological Dye")) {
+                "Shimmering Wool", "Minos Relic", "Mythological Dye", "Looting VII")) {
             check("Diana names " + n, diana.contains("\"" + n + "\""));
         }
 
@@ -193,6 +212,16 @@ public class LedgerTest {
         check("pets within reach", b2b.flags.containsKey("scatha_back_to_back"));
         check("first pet kill kept", b2b.firstPetKill == 100);
 
+        // Eye Contact: a Judgement Core within N Seraph kills of the last one - another drop between does not count.
+        long eyeWithin = Ledger.byId("seraph_eye_contact").number(100);
+        LedgerData ec = new LedgerData();
+        Ledger.drop(ec, "seraph", "Judgement Core", 200, at(10, 0), UTC);
+        Ledger.drop(ec, "seraph", "Byzantium Dye", 230, at(11, 0), UTC);
+        Ledger.drop(ec, "seraph", "Judgement Core", 200 + eyeWithin + 1, at(12, 0), UTC);
+        check("two Judgement Cores too far apart", !ec.flags.containsKey("seraph_eye_contact"));
+        Ledger.drop(ec, "seraph", "Judgement Core", 200 + 2 * eyeWithin, at(13, 0), UTC);
+        check("two Judgement Cores within reach", ec.flags.containsKey("seraph_eye_contact"));
+
         // Beginner's Luck: a pet within the day's first N kills, the count starting again each day.
         Stamp beginner = Ledger.byId("scatha_beginners_luck");
         long n = beginner.number(10);
@@ -229,6 +258,8 @@ public class LedgerTest {
         // ---- every event, once awarded, is stamped - numbered ones too (a flag read as 1 never met "50 kills")
         for (String id : EVENTS) {
             Stamp e = Ledger.byId(id);
+            // A chapter players do not see (the Egg until its detection) earns nothing.
+            if (!e.chapter().shown()) continue;
             LedgerData one = new LedgerData();
             Ledger.award(one, id, 7);
             Ledger.refresh(new Facts(), one, 1, false);
@@ -316,17 +347,20 @@ public class LedgerTest {
         LedgerData pets = new LedgerData();
         Ledger.drop(pets, "scatha", "epic", 250, at(10, 0), UTC);
         check("a first pet at 250 is not 'is that it' (epic)", !pets.flags.containsKey("scatha_is_that_it"));
-        Ledger.drop(pets, "scatha", "rare", 500, at(11, 0), UTC);
+        Ledger.drop(pets, "scatha", "common", 500, at(11, 0), UTC);
         check("250 dry is not enough", !pets.flags.containsKey("scatha_is_that_it"));
         check("round number: kill 500", pets.flags.get("scatha_round_number") == 500L);
-        Ledger.drop(pets, "scatha", "rare", 801, at(12, 0), UTC);
-        check("is that it: a rare pet after 301 dry", pets.flags.get("scatha_is_that_it") == 801L);
-        LedgerData firstRare = new LedgerData();
-        Ledger.drop(firstRare, "scatha", "rare", 333, at(12, 0), UTC);
-        check("is that it: a first pet, rare, at 333", firstRare.flags.containsKey("scatha_is_that_it"));
+        Ledger.drop(pets, "scatha", "common", 801, at(12, 0), UTC);
+        check("is that it: a common pet after 301 dry", pets.flags.get("scatha_is_that_it") == 801L);
+        LedgerData firstCommon = new LedgerData();
+        Ledger.drop(firstCommon, "scatha", "common", 333, at(12, 0), UTC);
+        check("is that it: a first pet, common, at 333", firstCommon.flags.containsKey("scatha_is_that_it"));
+        LedgerData oldRare = new LedgerData();
+        Ledger.drop(oldRare, "scatha", "rare", 333, at(12, 0), UTC);
+        check("is that it: a rare pet no longer counts (only commons drop)", !oldRare.flags.containsKey("scatha_is_that_it"));
         LedgerData unknownGap = new LedgerData();
         unknownGap.firstPetKill = 40;                                      // backfilled: a pet, but not in the recent list
-        Ledger.drop(unknownGap, "scatha", "rare", 900, at(12, 0), UTC);
+        Ledger.drop(unknownGap, "scatha", "common", 900, at(12, 0), UTC);
         check("is that it: no guess when the last pet is unknown", !unknownGap.flags.containsKey("scatha_is_that_it"));
 
         LedgerData cereal = new LedgerData();
@@ -393,6 +427,7 @@ public class LedgerTest {
         check("clean load: the book still counts", Ledger.earnedGrades(bad) >= worm.grades());
 
         tallies();
+        retiredAndNew();
 
         System.out.println(pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
@@ -492,13 +527,15 @@ public class LedgerTest {
         nf.drops.get("nucleus").remove("Jade Dye");
         check("no heist without the Dye", Ledger.value(Ledger.byId("nuc_heist"), nf, new LedgerData()) == 0);
 
-        // The book has every chapter, once, in the menu's order.
-        check("the book has every chapter", Chapter.BOOK.size() == Chapter.values().length
-                && new java.util.HashSet<>(Chapter.BOOK).size() == Chapter.values().length);
+        // The book has every chapter players see, once, in the menu's order - the Egg's only once it is detected.
+        int seen = 0;
+        for (Chapter c : Chapter.values()) if (c.shown()) seen++;
+        check("the book has every chapter shown", Chapter.BOOK.size() == seen && new java.util.HashSet<>(Chapter.BOOK).size() == seen);
+        check("the Egg's chapter waits for its detection", Chapter.BOOK.contains(Chapter.DRAGON) != com.butcher.Maintenance.DRAGON);
         int left = 0;
         for (Chapter c : Chapter.BOOK) if (c.leftTab()) left++;
         check("nine tabs on the left, the new ones on the right", left == 9 && !Chapter.REVENANT.leftTab() && Chapter.SERAPH.leftTab()
-                && !Chapter.NUCLEUS.leftTab());
+                && !Chapter.NUCLEUS.leftTab() && !Chapter.DRAGON.leftTab());
     }
 
     static boolean capped() {
@@ -510,13 +547,69 @@ public class LedgerTest {
     /** Every number high and every drop had. */
     static final String[] HELLION = {"Duplex I", "Scorched Power Crystal", "Subzero Inverter", "Wilson's Engineering Plans",
             "Paragon Shard", "Archfiend Dice", "High Class Archfiend Dice", "Flame Dye"};
+    static final String[] SERAPH = {"Etherwarp Merger", "Summoning Eye", "Paragon Shard", "Enchant Rune I",
+            "Exceedingly Rare Ender Artifact Upgrade", "End Stone Idol", "Judgement Core", "Byzantium Dye"};
     static final String[] ERUPTION = {"Chain of the End Times", "Severed Pincer", "Flash I", "Brimstone Handle",
             "Radioactive Vial", "Scuttler Shell", "Burnt Texts", "Carmine Dye"};
 
     static final String[] REVENANT = {"Beheaded Horror", "Festering Maggot", "Smite VII", "Severed Hand", "Scythe Blade",
-            "Shard of the Shredded", "Warden Heart", "Matcha Dye"};
+            "Shredded Sinew", "Warden Heart", "Matcha Dye"};
     static final String[] TARANTULA = {"Tarantula Talisman", "Vial of Venom", "Fly Swatter", "Ensnared Snail",
             "Shriveled Wasp", "Digested Mosquito", "Primordial Eye", "Brick Red Dye"};
+    static final String[] SVEN = {"Red Claw Egg", "Grizzly Salmon", "Bowl of Fresh Air", "Overflux Capacitor",
+            "Ever Regenerating Heart", "Nature Spirit", "Slayen't Ring", "Pointy Eye", "Plasma Nucleus", "Soul of the Omega",
+            "Celeste Dye"};
+    static final String[] NECRON = {"Wither Shield", "Shadow Warp", "Implosion", "Necron's Handle", "Dark Claymore",
+            "Necron Dye"};
+
+    /** The retired rarity stamps (SkyBlock 0.28), and the chapters added with them. */
+    static void retiredAndNew() {
+        Stamp rare = Ledger.byId("scatha_rare_cut");
+        check("rare cut is retired", rare != null && rare.retired());
+        for (String id : List.of("scatha_choice_cut", "scatha_prime_cut", "scatha_full_set")) {
+            check(id + " is retired", Ledger.byId(id).retired());
+        }
+        LedgerData none = new LedgerData();
+        check("a retired stamp not earned is off the page", !Ledger.page(Chapter.SCATHA, none).contains(rare));
+        check("the page keeps the rest", Ledger.page(Chapter.SCATHA, none).size() == Ledger.chapter(Chapter.SCATHA).size() - 4);
+        check("not earned, it is not in the total either", Ledger.totalGrades(none) == Ledger.totalGrades() - 4);
+        Facts old = new Facts();
+        old.petsRare = 2;
+        Ledger.refresh(old, none, 1000, true);
+        check("an old rare pet still earns Rare Cut (backfill)", Ledger.grade(rare, none) == 1);
+        check("earned, it is on the page", Ledger.page(Chapter.SCATHA, none).contains(rare));
+        check("earned, it counts in the total", Ledger.totalGrades(none) == Ledger.totalGrades() - 3);
+        Facts common = new Facts();
+        common.petsCommon = 3;
+        LedgerData fresh = new LedgerData();
+        Ledger.refresh(common, fresh, 1000, false);
+        check("common pets earn Fresh Cut", Ledger.grade(Ledger.byId("scatha_fresh_cut"), fresh) >= 2);
+        check("common pets count in the dozen", common.pets() == 3);
+        check("common pets earn no retired stamp", Ledger.grade(rare, fresh) == 0);
+        for (Chapter c : List.of(Chapter.SVEN, Chapter.NECRON)) {
+            check(c + " is in the book", Chapter.BOOK.contains(c) && !c.leftTab());
+            check(c + " fills a page", Ledger.chapter(c).size() == 12, Ledger.chapter(c).size() + "");
+        }
+        Facts monarch = new Facts();
+        monarch.drops.put("sven", new HashMap<>(Map.of("Ever Regenerating Heart", 3, "Soul of the Omega", 1)));
+        check("one heart short of two necklaces", Ledger.value(Ledger.byId("sven_fit_for_a_monarch"), monarch, new LedgerData()) == 1);
+        monarch.drops.get("sven").put("Ever Regenerating Heart", 1);
+        check("one heart is not a necklace", Ledger.value(Ledger.byId("sven_fit_for_a_monarch"), monarch, new LedgerData()) == 0);
+        LedgerData chest = new LedgerData();
+        Ledger.kill(chest, "dungeon", at(10, 0), UTC);
+        Ledger.drop(chest, "dungeon", "Implosion", 1, at(10, 0), UTC);
+        check("one chest drop is not overtime", !chest.flags.containsKey("necron_overtime"));
+        Ledger.kill(chest, "dungeon", at(18, 0), UTC);
+        Ledger.drop(chest, "dungeon", "Wither Shield", 2, at(18, 0), UTC);
+        check("overtime: two chest drops in a day", chest.flags.containsKey("necron_overtime"));
+        LedgerData nextDay = new LedgerData();
+        Ledger.kill(nextDay, "dungeon", at(16, 23, 0), UTC);
+        Ledger.drop(nextDay, "dungeon", "Implosion", 1, at(16, 23, 0), UTC);
+        Ledger.kill(nextDay, "dungeon", at(17, 1, 0), UTC);
+        Ledger.drop(nextDay, "dungeon", "Implosion", 2, at(17, 1, 0), UTC);
+        check("overtime: not across midnight", !nextDay.flags.containsKey("necron_overtime"));
+    }
+
     static final String[] AUTOMATON = {"Synthetic Heart", "Control Switch", "Superlite Motor", "Robotron Reflector",
             "FTX 3070", "Electron Transmitter"};
     static final String[] NUCLEUS = {"Divan's Alloy", "Jade Dye", "Quick Claw", "Jaderald", "Gemstone Mixture",
@@ -525,24 +618,32 @@ public class LedgerTest {
 
     static Facts rich() {
         Facts f = new Facts();
-        f.scathaKills = f.petsRare = f.petsEpic = f.petsLegendary = f.scathaWorstDry = f.scathaMisses = 99_999;
+        f.scathaKills = f.petsCommon = f.petsRare = f.petsEpic = f.petsLegendary = f.scathaWorstDry = f.scathaMisses = 99_999;
         f.corpses = f.corpseLegendaries = f.corpseDyes = f.lockets = f.corpseWorstDry = 99_999;
         f.dianaKills = 99_999;
         f.dwarvenOs = f.corpseRolls = 99_999;
         for (String n : List.of("Caged Wisp", "Frozen Scute", "Skeleton Key")) f.corpseItems.put(n, 3);
         f.dianaKillsBy.put("INQUISITOR", 99_999);
         for (String n : List.of("Brain Food", "Chimera I", "Fateful Stinger", "Manti-core", "Crown of Greed",
-                "Shimmering Wool", "Minos Relic", "Mythological Dye")) f.dianaDrops.put(n, 5);
+                "Shimmering Wool", "Minos Relic", "Mythological Dye", "Looting VII")) f.dianaDrops.put(n, 5);
         put(f, "blaze", HELLION);
+        put(f, "seraph", SERAPH);
         put(f, "lava", ERUPTION);
         put(f, "shark", "Megalodon", "Great White Shark Tooth");
         put(f, "ghost", "Sorrow", "Plasma");
         f.drops.get("ghost").put("Sorrow", 99_999);
         put(f, "revenant", REVENANT);
         put(f, "tarantula", TARANTULA);
+        put(f, "sven", SVEN);
+        put(f, "dungeon", NECRON);
         put(f, "automaton", AUTOMATON);
         put(f, "nucleus", NUCLEUS);
         put(f, "eye", "Summoning Eye", "Awakened Summoning Eye");
+        put(f, "tiki", "Tiki Mask", "Troubled Bubble", "Bobbin' Scriptures", "Aquamarine Dye");
+        put(f, "boa", "Condensed Lily Pad", "Titanoboa Shed", "Snake Eyes", "Bobbin' Scriptures", "Aquamarine Dye");
+        put(f, "dragon", "Dragon Claw", "Aspect of the Dragons", "Dragon Horn", "Dragon Chestplate", "Ender Dragon",
+                "Pearlescent Dye");
+        for (String k : List.of("tiki_fourth", "tiki_masks", "boa_head")) f.kills.put(k, 99_999L);
         put(f, "garden", "Crop Fever Uncommon", "Crop Fever Rare", "Crop Fever Crazy Rare", "Crop Fever Pray to RNGesus",
                 "Copper Dye", "Wild Strawberry Dye", "Space Helmet", "Fruit Bowl");
         for (String k : List.of("automaton", "eye", "garden")) f.drops.get(k).replaceAll((t, v) -> 99_999);

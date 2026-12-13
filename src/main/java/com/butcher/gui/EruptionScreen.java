@@ -53,10 +53,34 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
 
     private GuiGraphicsExtractor g;
     private final Matrix3x2f matrix = new Matrix3x2f();
-    private static final PixelLayer BACK = new PixelLayer("eruption_back");
-    private static final PixelLayer FRONT = new PixelLayer("eruption_front");
-    private static final RasterImage IMAGE = new RasterImage("eruption_models");
-    private static final RasterImage FLOOR = new RasterImage("eruption_floor");
+    /**
+     * Two sets of the textures the scene is uploaded into: a double draws two scenes in one frame, and the GUI draws
+     * a frame's blits after all of it is built - two scenes uploading into one texture would both show the last.
+     */
+    private static final PixelLayer[] BACKS = {new PixelLayer("eruption_back"), new PixelLayer("eruption_back_2")};
+    private static final PixelLayer[] FRONTS = {new PixelLayer("eruption_front"), new PixelLayer("eruption_front_2")};
+    private static final RasterImage[] IMAGES = {new RasterImage("eruption_models"), new RasterImage("eruption_models_2")};
+    private static final RasterImage[] FLOORS = {new RasterImage("eruption_floor"), new RasterImage("eruption_floor_2")};
+    /** Which set this one draws into: 0, or 1 while its partner has 0. */
+    private int slot;
+
+    // ---- a double: two of ours dead at once, two Eruptions side by side (SkyMaxx's double hook, the user 2026-11-13)
+    /** The second of a pair, drawn by this one into its half; null while alone. */
+    private EruptionScreen second;
+    /** On the second: the one drawing it. Null once it is alone (or the one drawing itself). */
+    private EruptionScreen first;
+    /** 0 the whole screen, 1 its half; eased in and out as a partner comes and goes. */
+    private float split;
+    /** Which half it stands in while it has a partner: 0 the left, 1 the right. */
+    private int side;
+    private long lastFrame = -1;
+    /** How long the slide over takes, and how much smaller each scene is in its half. */
+    private static final float SPLIT_MS = 550f, PAIR_ZOOM = 0.74f;
+    /** Two soundtracks at once is twice the noise: both come down this much while paired. */
+    private static final float DUO_TRIM = 0.72f;
+    /** The creature's and the drop's pixels, kept here: the pair shares one raster, so each sets its own every frame. */
+    private int[] creaturePx, dropPx;
+    private int creatureW, creatureH, dropW, dropH;
 
     private boolean texturesSet, creatureSet;
     /** Whether Hypixel's pack has the bust's guaranteed drop (asked once). */
@@ -154,18 +178,63 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
+        if (second != null && !second.active) second = null;
+        long now = System.currentTimeMillis();
+        float dt = lastFrame < 0 ? 0f : Math.min(100f, now - lastFrame);
+        lastFrame = now;
+        split = second != null ? Math.min(1f, split + dt / SPLIT_MS) : Math.max(0f, split - dt / SPLIT_MS);
+        float e = split * split * (3f - 2f * split);
+        int w = width, h = height;
+        // Ours: the whole screen alone; while paired, its half (or coming from it). The partner has the rest.
+        float x0 = side == 0 ? 0f : w / 2f * e, x1 = side == 0 ? w - w / 2f * e : w;
+        if (!drawIn(g, Math.round(x0), Math.round(x1), h, e)) {
+            // Ended this frame. A partner still going has the screen now, and is drawn at once - not a frame late.
+            EruptionScreen next = handedTo;
+            handedTo = null;
+            if (next != null) next.extractRenderState(g, mouseX, mouseY, partialTick);
+            return;
+        }
+        if (second != null) {
+            second.width = w;
+            second.height = h;
+            int s0 = side == 0 ? Math.round(x1) : 0, s1 = side == 0 ? w : Math.round(x0);
+            // Our dim carries on under the second's half until its own has come up (as one dim, not two over each other).
+            float mine = dimNow(), theirs = second.dimNow();
+            if (mine > theirs && theirs < 0.999f) {
+                float a = 1f - (1f - mine) / (1f - theirs);
+                g.fill(s0, 0, s1, h, Math.round(a * 255f) << 24 | 0x0A0606);
+            }
+            if (s1 - s0 > 2) second.drawIn(g, s0, s1, h, 1f);
+            // A dark seam between the two.
+            int seam = side == 0 ? Math.round(x1) : Math.round(x0);
+            g.fill(seam - 1, 0, seam + 1, h, 0xC0000000);
+        }
+        // The game itself, live, in a corner (SkyMaxx's gameplay view) - drawn last, over everything, once.
+        com.butcher.render.GameplayView.draw(g, pipFade(), 0xFFE2620F);
+    }
+
+    /** Set by {@link #close} when this one ended with its partner still going: the one to draw this frame instead. */
+    private EruptionScreen handedTo;
+
+    /**
+     * Draws this one's scene into the screen's columns {@code x0..x1}, cut to them, the scene laid out for that width
+     * and, by {@code pair} (0 alone .. 1 in a half), smaller. False when it ended instead.
+     */
+    private boolean drawIn(GuiGraphicsExtractor g, int x0, int x1, int h, float pair) {
         long t = clock.t();
         if (t >= tl.total()) {
             summary();
             close();
-            return;
+            return false;
         }
         if (pending && t >= EruptionTimeline.REVEAL - 250) {
             pending = false;
             count();
             shortBust();
         }
-        sounds(t);
+        // Heard on its frame (ButcherAudio.LEAD_MS ahead); while the drop is unknown, never as far as the reveal.
+        long heard = ButcherAudio.ahead(t, clock.speed());
+        sounds(pending ? Math.min(heard, EruptionTimeline.REVEAL - 1) : heard);
         textures();
         EruptionScene.nthNote = nth;
         ChopScene.calm = (ButcherClient.config != null && ButcherClient.config.calmEffects) || com.butcher.Safety.slow();
@@ -173,20 +242,66 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
         EruptionScene.showBanner = ButcherClient.config == null || ButcherClient.config.lavaBanner;
         EruptionScene.rasterScale = Math.max(1, Math.min(2, Minecraft.getInstance().getWindow().getGuiScale()));
         this.g = g;
-        int unit = EruptionScene.unitFor(height);
-        BACK.begin(width, height, unit);
-        FRONT.begin(width, height, unit);
-        EruptionScene.flushBack = () -> BACK.end(g);
-        EruptionScene.flushFront = () -> FRONT.end(g);
+        int vw = Math.max(1, x1 - x0);
+        int unit = EruptionScene.unitFor(h);
+        PixelLayer back = BACKS[slot], front = FRONTS[slot];
+        back.begin(vw, h, unit);
+        front.begin(vw, h, unit);
+        EruptionScene.flushBack = () -> back.end(g);
+        EruptionScene.flushFront = () -> front.end(g);
+        EruptionScene.zoom = 1f - (1f - PAIR_ZOOM) * pair;
+        boolean cut = x0 > 0 || x1 < width;
+        if (cut) g.enableScissor(x0, 0, x1, h);
+        g.pose().pushMatrix();
+        g.pose().translate(x0, 0);
         try {
-            EruptionScene.draw(this, BACK, FRONT, tl, t, width, height);
+            EruptionScene.draw(this, back, front, tl, t, vw, h);
         } finally {
+            g.pose().popMatrix();
+            if (cut) g.disableScissor();
             EruptionScene.flushBack = null;
             EruptionScene.flushFront = null;
+            EruptionScene.zoom = 1f;
         }
         this.g = null;
-        // The game itself, live, in a corner (SkyMaxx's gameplay view) - drawn last, over everything.
-        com.butcher.render.GameplayView.draw(g, pipFade(), 0xFFE2620F);
+        return true;
+    }
+
+    // ================================================================== a double
+
+    /** How dark this one's own dim is now, 0..1, as the scene fills it. */
+    private float dimNow() {
+        return Math.min(1f, tl.dim(clock.t()) * ChopScene.dimScale);
+    }
+
+    /** Whether a second kill may stand beside this one: alone, the one drawing, and with time left to share. */
+    public boolean acceptsSecond() {
+        return active && first == null && (second == null || !second.active) && clock.t() < tl.total() - 1500;
+    }
+
+    /** A second of ours died while this plays: it opens beside this one, each in its half (the user, 2026-11-13). */
+    public void addSecond(EruptionScreen other) {
+        if (split <= 0.001f) side = 0;
+        other.first = this;
+        other.slot = 1 - slot;
+        other.side = 1 - side;
+        other.split = 1f;
+        second = other;
+    }
+
+    /** This one and its partner, if it has one still going. */
+    public EruptionScreen partner() {
+        return second != null && second.active ? second : null;
+    }
+
+    /** Paired with another (either way round): the sound of both comes down, and neither cuts the other off. */
+    private boolean paired() {
+        return (second != null && second.active) || (first != null && first.active);
+    }
+
+    /** The second of a pair, while its first still has the screen: its build-up is not heard - only its ending. */
+    private boolean following() {
+        return first != null && first.active;
     }
 
     /** The gameplay window's fade-in as the cutscene opens. */
@@ -224,9 +339,9 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
             set(EruptionScene.SLOT_HORSE, "textures/entity/horse/horse_skeleton.png");
             set(EruptionScene.SLOT_SADDLE, "textures/entity/equipment/skeleton_horse_saddle/saddle.png");
             switch (creature) {
-                case JAWBUS -> set(EruptionScene.SLOT_CREATURE, "textures/entity/iron_golem/iron_golem.png");
-                case THUNDER -> set(EruptionScene.SLOT_CREATURE, "textures/entity/guardian/guardian_elder.png");
-                case PLHLEGBLAST -> set(EruptionScene.SLOT_CREATURE, "textures/entity/squid/squid.png");
+                case JAWBUS -> creature(ButcherClient.readGameTexture("textures/entity/iron_golem/iron_golem.png"));
+                case THUNDER -> creature(ButcherClient.readGameTexture("textures/entity/guardian/guardian_elder.png"));
+                case PLHLEGBLAST -> creature(ButcherClient.readGameTexture("textures/entity/squid/squid.png"));
                 default -> { }
             }
         }
@@ -237,24 +352,35 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
             } else {
                 BufferedImage img = HeadSkins.LAVA.pixels(skin);
                 if (img != null) {
-                    EruptionScene.RASTER.texture(EruptionScene.SLOT_CREATURE, img);
+                    creature(img);
                     creatureSet = true;
                 }
             }
         }
+        if (creaturePx != null) EruptionScene.RASTER.texture(EruptionScene.SLOT_CREATURE, creaturePx, creatureW, creatureH);
         // The drop's pixels: its head skin when it is here, else its vanilla icon.
         if (!drop.win()) {
-            EruptionScene.dropPixels = null;
+            dropPx = null;
         } else if (!drop.art.equals(dropPixelsFor)) {
             BufferedImage img = drop.head ? HeadSkins.LAVA.pixels(drop.art) : ButcherClient.readGameTexture("textures/item/" + drop.art + ".png");
-            EruptionScene.dropPixels = null;
+            dropPx = null;
             if (img != null) {
-                EruptionScene.dropPixels = LavaArt.pixels(img);
-                EruptionScene.dropW = img.getWidth();
-                EruptionScene.dropH = img.getHeight();
+                dropPx = LavaArt.pixels(img);
+                dropW = img.getWidth();
+                dropH = img.getHeight();
                 dropPixelsFor = drop.art;
             }
         }
+        EruptionScene.dropPixels = dropPx;
+        EruptionScene.dropW = dropW;
+        EruptionScene.dropH = dropH;
+    }
+
+    private void creature(BufferedImage img) {
+        if (img == null) return;
+        creatureW = img.getWidth();
+        creatureH = img.getHeight();
+        creaturePx = img.getRGB(0, 0, creatureW, creatureH, null, 0, creatureW);
     }
 
     private void set(int slot, String path) {
@@ -279,13 +405,17 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
     private static final long STALE_CUE_MS = 1_000;
 
     private void sounds(long t) {
+        boolean paired = paired(), following = following();
         while (cueAt < cues.size() && t >= cues.get(cueAt).at) {
             EruptionSound.Cue cue = cues.get(cueAt++);
-            if (cue.cut) ButcherAudio.silence();
+            // In a pair a cut would silence the other one too.
+            if (cue.cut && !paired) ButcherAudio.silence();
             // Frames stopped for a while (the window minimised, a long hitch): a cue that old would only land on top
             // of every other one due at once.
             if (t - cue.at > STALE_CUE_MS) continue;
-            ButcherAudio.playEruption(cue.voices);
+            // Two build-ups at once are noise: the second's is not heard while the first has the screen.
+            if (following && cue.at < EruptionTimeline.REVEAL) continue;
+            ButcherAudio.playEruption(cue.voices, paired ? DUO_TRIM : 1f);
         }
         lastT = t;
         if (!priced && t >= tl.countStart()) {
@@ -339,12 +469,12 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
 
     @Override
     public void image(String key, int[] argb, int iw, int ih, float x, float y, float w, float h) {
-        IMAGE.draw(g, argb, iw, ih, x, y, w, h);
+        IMAGES[slot].draw(g, argb, iw, ih, x, y, w, h);
     }
 
     @Override
     public void imageAffine(String key, int[] argb, int iw, int ih, float ox, float oy, float ux, float uy, float vx, float vy) {
-        FLOOR.drawAffine(g, argb, iw, ih, ox, oy, ux, uy, vx, vy);
+        FLOORS[slot].drawAffine(g, argb, iw, ih, ox, oy, ux, uy, vx, vy);
     }
 
     @Override
@@ -545,17 +675,25 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
 
     @Override
     public boolean showsWin() {
-        return active && !pending && drop.win();
+        return (active && !pending && drop.win()) || (partner() != null && partner().showsWin());
     }
 
     @Override
     public void skip() {
         if (!active) return;
+        // Both of a pair at once.
+        if (partner() != null) partner().skip();
         long t = clock.t();
         long target = Math.max(tl.arrive(), tl.countStart() + EruptionTimeline.COUNT_MS);
         if (pending || !drop.win() || t >= target || target >= tl.total()) {
             summary();
-            interrupt();
+            if (partner() != null) {
+                // A bust skipped beside a win still going: this one goes, the other has the screen.
+                ButcherAudio.onSkip();
+                close();
+            } else {
+                interrupt();
+            }
             return;
         }
         // The clock jumps; every cue on the way is run silently, so flags, counters and the price are where the
@@ -570,6 +708,13 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
     @Override
     public void interrupt() {
         if (!active) return;
+        // Cut short from outside (a win cutting in, /butcher stop): both of a pair go.
+        if (second != null) {
+            EruptionScreen s = second;
+            second = null;
+            s.first = null;
+            s.interrupt();
+        }
         ButcherAudio.silence();
         ButcherAudio.onSkip();
         close();
@@ -578,9 +723,24 @@ public class EruptionScreen extends Screen implements ChopScene.Canvas, Cutscene
     // ================================================================== leaving
 
     private void close() {
-        com.butcher.render.GameplayView.release();
         if (!active) return;
         active = false;
+        EruptionScreen next = partner();
+        if (next != null) {
+            // Its partner is still going: it takes the screen and glides back to the whole of it from its half.
+            second = null;
+            next.first = null;
+            next.split = split;
+            handedTo = next;
+            ButcherClient.eruptionHandOver(next);
+            return;
+        }
+        if (first != null) {
+            // The second of a pair, done first: the one drawing it lets go and grows back.
+            first = null;
+            return;
+        }
+        com.butcher.render.GameplayView.release();
         ButcherAudio.letRing();
         com.butcher.render.CutsceneHud.hide(this);
     }

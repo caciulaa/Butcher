@@ -55,8 +55,8 @@ public final class LavaWatcher {
         /** A creature of ours died: open Eruption with the outcome pending. */
         void kill(Creature creature, String why);
 
-        /** The pending kill's outcome: a win, or {@link Drop#BUST}. */
-        void resolve(Drop drop, String line);
+        /** A pending kill's outcome - {@code creature}'s, the one it was opened for: a win, or {@link Drop#BUST}. */
+        void resolve(Creature creature, Drop drop, String line);
 
         /** A kill whose outcome is already known (the drop line came first, or the Carmine Dye): open with it. */
         void killKnown(Creature creature, Drop drop, String line);
@@ -147,8 +147,15 @@ public final class LavaWatcher {
     /** The pack of the nametag whose death is being handled. */
     private Pack dying;
 
-    private long pendingSince = -1;
-    private Creature pendingCreature;
+    /**
+     * Kills of ours waiting for their drop line, oldest first. More than one at once is a double (two caught together,
+     * or a party's): a single slot let the second kill overwrite the first, and the first's drop line was then refused
+     * as "cannot come from" the second's creature - a lost win. A drop goes to the oldest whose creature can give it.
+     */
+    private record Pending(Creature creature, long since) {
+    }
+
+    private final java.util.ArrayDeque<Pending> pending = new java.util.ArrayDeque<>();
     private Drop bestDrop;
     private String bestLine;
     private long bestAt = -1;
@@ -243,13 +250,16 @@ public final class LavaWatcher {
                     return;
                 }
             }
-            if (pendingSince >= 0) {
-                if (d.from(pendingCreature)) {
-                    pendingSince = -1;
-                    listener.resolve(d, s);
-                } else {
-                    log.note("§8Lava: " + d.title + " cannot come from " + pendingCreature.title + " - not this kill's");
+            if (!pending.isEmpty()) {
+                for (java.util.Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
+                    Pending p = it.next();
+                    if (!d.from(p.creature())) continue;
+                    it.remove();
+                    listener.resolve(p.creature(), d, s);
+                    return;
                 }
+                log.note("§8Lava: " + d.title + " cannot come from any kill waiting ("
+                        + pending.stream().map(p -> p.creature().title).toList() + ") - not theirs");
                 return;
             }
             // The dye from any of them: plays even with no kill pending (Plhlegblast's only way in).
@@ -272,10 +282,10 @@ public final class LavaWatcher {
     }
 
     public void afterTick(long now) {
-        if (pendingSince >= 0 && now - pendingSince > DROP_WAIT_MS) {
-            pendingSince = -1;
-            log.note("§7Lava: no rare drop in " + DROP_WAIT_MS / 1000 + " s after the kill - bust");
-            listener.resolve(Drop.BUST, null);
+        while (!pending.isEmpty() && now - pending.peekFirst().since() > DROP_WAIT_MS) {
+            Pending p = pending.pollFirst();
+            log.note("§7Lava: no rare drop in " + DROP_WAIT_MS / 1000 + " s after the " + p.creature().title + "'s kill - bust");
+            listener.resolve(p.creature(), Drop.BUST, null);
         }
         catches.removeIf(u -> now - (long) u[1] > CLAIM_AFTER_MS);
         settlePacks(now);
@@ -602,8 +612,7 @@ public final class LavaWatcher {
             return;
         }
         log.note("§aLava: " + whose + c.title + " died - " + how + "; opening, waiting for the drop");
-        pendingSince = now;
-        pendingCreature = c;
+        pending.addLast(new Pending(c, now));
         bestDrop = null;
         bestLine = null;
         listener.kill(c, how);
@@ -643,8 +652,27 @@ public final class LavaWatcher {
         return now < armedUntil;
     }
 
+
+    /**
+     * How low one of ours must be before the game's sounds are held back (audio/SoundHold): the drop's chime comes on
+     * the tick of the kill, before anything can know there was one, and a big last hit can come from well above the
+     * hide's threshold. A quarter of its health, or the hide's own threshold if that is higher.
+     */
+    public static final double HOLD_PCT = 25;
+    private volatile long holdUntil;
+
+    /** Whether the game's sounds should wait a moment: one of ours is close and low. Cheap, any thread. */
+    public boolean holding() {
+        return System.currentTimeMillis() < holdUntil;
+    }
+
     /** Arms the hide for any creature of ours at or below {@code pct}% of its health. Public for the offline tests. */
     public void arm(double pct, long now) {
+        double holdPct = Math.max(HOLD_PCT, pct);
+        for (Mob m : mobs.values()) {
+            if (m.dead || !m.owned || m.distSq > ARM_RADIUS * ARM_RADIUS) continue;
+            if (m.hp >= 0 && m.maxHp > 0 && m.hp <= m.maxHp * holdPct / 100.0) holdUntil = now + ARM_MS;
+        }
         if (pct <= 0) return;
         // Only our own: hiding the HUD for every party member's creature hid it half the time.
         for (Mob m : mobs.values()) {

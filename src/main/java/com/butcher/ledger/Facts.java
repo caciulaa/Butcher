@@ -9,7 +9,7 @@ import java.util.Map;
  */
 public final class Facts {
     // The Scatha.
-    public long scathaKills, petsRare, petsEpic, petsLegendary, scathaWorstDry, scathaMisses, dwarvenOs;
+    public long scathaKills, petsCommon, petsRare, petsEpic, petsLegendary, scathaWorstDry, scathaMisses, dwarvenOs;
     // Vanguard: and every item by its name, as the corpse message names it.
     public long corpses, corpseLegendaries, corpseDyes, lockets, corpseWorstDry, corpseRolls;
     public Map<String, Integer> corpseItems = new HashMap<>();
@@ -23,7 +23,7 @@ public final class Facts {
     public Map<String, Map<String, Integer>> drops = new HashMap<>();
 
     public long pets() {
-        return petsRare + petsEpic + petsLegendary;
+        return petsCommon + petsRare + petsEpic + petsLegendary;
     }
 
     public long kills(String source) {

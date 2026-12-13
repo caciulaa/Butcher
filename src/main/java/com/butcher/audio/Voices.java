@@ -604,6 +604,30 @@ public final class Voices {
     }
 
     /** The counter arriving on the price. */
+    /**
+     * Christmas: sleigh bells on a win, shaken three times - ching-ching... ching. Each jingle is a handful of small
+     * bells struck a few ms apart, every one a bright tone with the inharmonic ring (2.76x) a small bell has, and a
+     * hiss of metal over the shake. Only ever played once the drop is shown, so it tells nothing.
+     */
+    public static Voice[] sleighBells(long seed) {
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        java.util.Random rng = new java.util.Random(seed);
+        float[] shakes = {0f, 0.15f, 0.40f};
+        for (int s = 0; s < shakes.length; s++) {
+            int n = 4 + rng.nextInt(2);
+            float k = s == 2 ? 1.15f : 1f;
+            for (int i = 0; i < n; i++) {
+                float at = shakes[s] + i * 0.017f + rng.nextFloat() * 0.012f;
+                float hz = 2300f + rng.nextFloat() * 950f;
+                float amp = (0.065f + 0.02f * rng.nextFloat()) * k;
+                out.add(after(at, tone(hz, hz * 0.996f, 0.2f + 0.12f * rng.nextFloat(), amp, 0.001f, new float[]{1f}, 0.55f)));
+                out.add(after(at, tone(hz * 2.76f, hz * 2.75f, 0.08f, amp * 0.4f, 0.001f, new float[]{1f}, 0.5f)));
+            }
+            out.add(after(shakes[s], noise(7200f, 1.4f, 0.07f, 0.06f * k, 0.002f, 0.4f, seed + 31 + s)));
+        }
+        return out.toArray(new Voice[0]);
+    }
+
     public static Voice[] coinLand() {
         return chime(4, 659.25f);
     }
@@ -874,6 +898,21 @@ public final class Voices {
                 tone(96f, 54f, 0.35f, 0.50f, 0.002f, new float[]{1f, 0.45f, 0.2f}, 0.45f),
                 noise(420f, 0.9f, 0.18f, 0.30f, 0.001f, 0.4f, seed),
                 tone(620f, 540f, 0.09f, 0.10f, 0.001f, new float[]{1f, 0.5f}, 0.3f),
+        };
+    }
+
+    /**
+     * Christmas: the cleaver sweeping in and swatting the Santa hat off - a swish, then {@code lead} seconds later the
+     * soft whump of felt and the jingle of the bell on its bobble.
+     */
+    public static Voice[] chopHatSwat(float lead, long seed) {
+        return new Voice[]{
+                noise(1500f, 1.1f, Math.max(0.08f, lead + 0.04f), 0.07f, Math.max(0.04f, lead * 0.8f), 0.3f, seed),
+                after(lead, noise(520f, 0.8f, 0.09f, 0.16f, 0.002f, 0.3f, seed + 1)),
+                after(lead, tone(130f, 90f, 0.1f, 0.12f, 0.002f, new float[]{1f, 0.3f}, 0.3f)),
+                after(lead + 0.01f, tone(2637f, 2637f, 0.35f, 0.035f, 0.001f, new float[]{1f, 0.25f}, 0.6f)),
+                after(lead + 0.07f, tone(3136f, 3136f, 0.3f, 0.03f, 0.001f, new float[]{1f, 0.25f}, 0.6f)),
+                after(lead + 0.13f, tone(2637f, 2637f, 0.25f, 0.02f, 0.001f, new float[]{1f, 0.25f}, 0.6f)),
         };
     }
 
@@ -1413,6 +1452,57 @@ public final class Voices {
         };
     }
 
+    // ---- the Celeste Dye's fight, "Moonfang"
+
+    /** A cut-in's glint: a bright shing - two high notes ringing on and a hiss. */
+    public static Voice[] celesteShing(long seed) {
+        return new Voice[]{
+                tone(2637.02f, 2637.02f, 1.1f, 0.07f, 0.002f, new float[]{1f, 0.4f, 0.2f}, 0.9f),
+                tone(3951.07f, 3951.07f, 0.8f, 0.04f, 0.002f, new float[]{1f, 0.3f}, 0.9f),
+                noise(6800f, 2.4f, 0.22f, 0.08f, 0.001f, 0.7f, seed),
+                noise(2400f, 0.8f, 0.4f, 0.05f, 0.03f, 0.6f, seed + 1),
+        };
+    }
+
+    /** Two bodies meeting at speed: a low thud, a crack, a ring of light over it. Bigger with {@code big} (0..1). */
+    public static Voice[] celesteClash(float big, long seed) {
+        float k = 0.7f + 0.3f * big;
+        return new Voice[]{
+                tone(72f, 36f, 0.45f + 0.5f * big, 0.4f * k, 0.002f, new float[]{1f, 0.5f, 0.2f}, 0.6f),
+                noise(1500f, 0.9f, 0.2f + 0.1f * big, 0.3f * k, 0.001f, 0.5f, seed),
+                noise(5200f, 1.2f, 0.35f, 0.11f * k, 0.001f, 0.8f, seed + 1),
+                tone(1318.51f, 1396.91f, 0.5f + 0.4f * big, 0.045f, 0.002f, new float[]{1f, 0.5f, 0.25f}, 0.95f),
+        };
+    }
+
+    /** A dash: air torn past, low under it. */
+    public static Voice[] celesteDash(float seconds, long seed) {
+        return new Voice[]{swing(seconds, seed), noise(320f, 0.8f, seconds, 0.12f, seconds * 0.7f, 0.3f, seed + 1)};
+    }
+
+    /** A beam held: a buzzing drone, two detuned, swelling the whole way, a rush of air in grains over it. */
+    public static Voice[] celesteBeam(float seconds, float hz, float amp, long seed) {
+        float[] buzz = {1f, 0.55f, 0.4f, 0.25f, 0.18f, 0.1f};
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        out.add(new Shaped(hz, hz * 1.02f, seconds, 0.09f * amp, Shaped.RISE, buzz, 0.45f, 13f));
+        out.add(new Shaped(hz * 1.013f, hz * 1.035f, seconds, 0.07f * amp, Shaped.RISE, buzz, 0.45f, 17f));
+        out.add(new Shaped(hz * 4f, hz * 4.1f, seconds, 0.018f * amp, Shaped.RISE, new float[]{1f, 0.3f}, 0.7f, 6f));
+        int n = Math.max(1, Math.round(seconds / 0.11f));
+        for (int i = 0; i < n; i++) {
+            float k = i / (float) n;
+            out.add(after(i * seconds / n, noise(1600f + 900f * k, 0.6f, 0.2f, (0.025f + 0.05f * k * k) * amp, 0.05f, 0.4f, seed + i)));
+        }
+        return out.toArray(new Voice[0]);
+    }
+
+    /** Power gathering: a pitch climbing out of nothing into a held note. */
+    public static Voice[] celesteCharge(float seconds, float fromHz, float toHz) {
+        return new Voice[]{
+                new Shaped(fromHz, toHz, seconds, 0.09f, Shaped.REVERSE, new float[]{1f, 0.5f, 0.3f}, 0.6f, 7f),
+                new Shaped(fromHz * 1.5f, toHz * 1.5f, seconds, 0.04f, Shaped.REVERSE, new float[]{1f, 0.3f}, 0.7f, 9f),
+        };
+    }
+
     /** Broken Heart Radiation: a buzzing hum of lasers, a tritone apart, with a zap as each group fires. */
     public static Voice[] seraphLasers(float seconds, long seed) {
         float[] buzz = {1f, 0f, 0.33f, 0f, 0.2f, 0f, 0.14f};
@@ -1426,10 +1516,45 @@ public final class Voices {
         return out.toArray(new Voice[0]);
     }
 
-    /** The colours flickering in the hang: tiny glass ticks. */
+    /**
+     * The colours racing in the hold: a glass tick a step, a semitone higher and a little louder each time (the Thaw's
+     * cycle ticks), so the race is heard winding up (the user, 2026-11-09: it had no adrenaline).
+     */
     public static Voice[] seraphFlicker(int i) {
-        float hz = SERAPH_GLASS[i % 5] * 2f;
-        return new Voice[]{tone(hz, hz, 0.04f, 0.045f, 0.0005f, new float[]{1f, 0.2f}, 0.6f)};
+        int up = Math.min(i, 14);
+        float hz = 1108.73f * (float) Math.pow(2, up / 12.0);
+        float amp = 0.05f + 0.006f * up;
+        return new Voice[]{
+                tone(hz, hz, 0.07f, amp, 0.0005f, new float[]{1f, 0.25f, 0.1f}, 0.7f),
+                tone(hz * 2.76f, hz * 2.76f, 0.04f, amp * 0.3f, 0.0005f, new float[]{1f}, 0.7f),
+        };
+    }
+
+    /**
+     * A heartbeat under the build-up, lub-dub, harder as it races ({@code k} 0..1); {@code gap} is the time to the next
+     * beat, so the dub never runs into it. The last one, the throw, is the biggest.
+     */
+    public static Voice[] seraphPulse(float k, float gap, long seed) {
+        float a = 0.26f + 0.3f * k;
+        float dub = Math.min(0.2f, gap * 0.38f);
+        float[] body = {1f, 0.55f, 0.25f};
+        return new Voice[]{
+                tone(66f, 44f, 0.17f, a, 0.003f, body, 0.3f),
+                noise(140f, 1.1f, 0.09f, 0.10f + 0.10f * k, 0.002f, 0.2f, seed),
+                after(dub, tone(60f, 41f, 0.15f, a * 0.68f, 0.003f, body, 0.3f)),
+        };
+    }
+
+    /**
+     * The glyph in flight: a held breath - air sucked in, rising and rising, with a glassy C# sliding up an octave under
+     * it, all of it cut dead when the glyph lands.
+     */
+    public static Voice[] seraphInhale(float seconds, long seed) {
+        return new Voice[]{
+                noise(3200f, 0.9f, seconds, 0.11f, seconds * 0.97f, 0.3f, seed),
+                noise(900f, 0.8f, seconds, 0.08f, seconds * 0.97f, 0.3f, seed + 1),
+                new Shaped(554.37f, 1108.73f, seconds, 0.05f, Shaped.RISE, new float[]{1f, 0.3f}, 0.6f, 9f),
+        };
     }
 
     /** The wind-up and the throw: a rush up, then a heavier one down. */
@@ -1612,6 +1737,137 @@ public final class Voices {
                 tone(392f, 261.6f, 0.75f, 0.045f, 0.18f, new float[]{1f, 0f, 0.35f, 0f, 0.12f}, 0.7f),
                 tone(588f, 392f, 0.6f, 0.018f, 0.2f, new float[]{1f}, 0.7f),
                 noise(1400f, 0.6f, 0.55f, 0.03f, 0.2f, 0.6f, seed)};
+    }
+
+    // ================================================================== The Hunt (the Sven Packmaster)
+
+    /**
+     * A wolf's howl: it swoops up into the note, holds it wavering, and falls away at the end - one breathy voice with
+     * a second a hair off it, and the faintest breath of noise under it. {@code pitch} 1 is a big wolf's; the pack's
+     * distant ones are higher, softer and wetter ({@code far}).
+     */
+    public static Voice[] svenHowl(float pitch, float seconds, float amp, boolean far, long seed) {
+        float base = 300f * pitch, peak = 560f * pitch, end = 380f * pitch;
+        float reverb = far ? 0.95f : 0.8f;
+        float[] vowel = {1f, 0.42f, 0.16f, 0.07f};
+        return new Voice[]{
+                new Howl(base, peak, end, seconds, amp, vowel, reverb, 5.5f, 0f),
+                new Howl(base * 1.006f, peak * 1.006f, end * 1.006f, seconds, amp * 0.45f, vowel, reverb, 6.3f, 0.6f),
+                noise(peak * 1.6f, 0.9f, seconds * 0.9f, amp * 0.12f, seconds * 0.25f, reverb, seed),
+        };
+    }
+
+    /** The pack answering from the trees: two or three distant howls, staggered. */
+    public static Voice[] svenPack(int n, long seed) {
+        java.util.Random rng = new java.util.Random(seed);
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            float p = 1.12f + 0.18f * rng.nextFloat();
+            for (Voice v : svenHowl(p, 1.1f + 0.4f * rng.nextFloat(), 0.05f, true, seed + i)) out.add(after(0.12f + 0.28f * i + 0.1f * rng.nextFloat(), v));
+        }
+        return out.toArray(new Voice[0]);
+    }
+
+    /** A low growl: a rough rumble with a snarl of noise in it. */
+    public static Voice[] svenGrowl(float seconds, long seed) {
+        return new Voice[]{
+                new Howl(92f, 104f, 80f, seconds, 0.2f, new float[]{1f, 0.8f, 0.6f, 0.45f, 0.3f}, 0.4f, 23f, 0f),
+                noise(380f, 1.6f, seconds, 0.07f, 0.08f, 0.4f, seed),
+        };
+    }
+
+    /** The sword's sweep through the air before a blow: a quick bright swish, brighter for the last. */
+    public static Voice[] svenSweep(boolean last, long seed) {
+        float hz = last ? 1900f : 1500f;
+        return new Voice[]{
+                noise(hz, 1.3f, 0.16f, last ? 0.13f : 0.1f, 0.12f, 0.3f, seed),
+                noise(hz * 2.4f, 2.2f, 0.12f, 0.035f, 0.1f, 0.3f, seed + 1),
+        };
+    }
+
+    /** The blow landing: a dull thud into fur, the crit's bright tick on it, heavier for the last. */
+    public static Voice[] svenStrike(boolean last, long seed) {
+        float k = last ? 1.3f : 1f;
+        return new Voice[]{
+                noise(260f, 1f, 0.12f, 0.3f * k, 0.001f, 0.3f, seed),
+                tone(150f, 80f, 0.16f, 0.3f * k, 0.001f, new float[]{1f, 0.35f, 0.1f}, 0.35f),
+                noise(3800f, 2.5f, 0.05f, 0.09f * k, 0.001f, 0.3f, seed + 1),
+                tone(2093f, 2093f, 0.12f, 0.04f * k, 0.001f, new float[]{1f, 0f, 0.3f}, 0.6f),
+        };
+    }
+
+    /** The wolf hurt: a short yelp up and down. */
+    public static Voice[] svenYelp(float pitch, long seed) {
+        return new Voice[]{
+                new Howl(560f * pitch, 860f * pitch, 520f * pitch, 0.2f, 0.13f, new float[]{1f, 0.5f, 0.22f, 0.1f}, 0.35f, 9f, 0f),
+                noise(1500f * pitch, 1.2f, 0.12f, 0.03f, 0.01f, 0.3f, seed),
+        };
+    }
+
+    /** The wolf dying: a whine falling away. */
+    public static Voice[] svenWhine(long seed) {
+        return new Voice[]{
+                new Howl(700f, 760f, 300f, 0.75f, 0.14f, new float[]{1f, 0.45f, 0.2f, 0.08f}, 0.5f, 7f, 0f),
+                new Howl(704f, 765f, 302f, 0.75f, 0.06f, new float[]{1f, 0.45f, 0.2f}, 0.5f, 7.6f, 0.5f),
+        };
+    }
+
+    /** A sustained glide through three pitches (rise, hold, fall), with vibrato that deepens as it holds. */
+    private static final class Howl implements Voice {
+        private final float f0, f1, f2, total, amplitude, reverb, vib, vibPhase;
+        private final float[] harmonics;
+        private final float norm;
+        private double phase;
+        private float t;
+
+        Howl(float f0, float f1, float f2, float total, float amplitude, float[] harmonics, float reverb, float vibratoHz, float vibPhase) {
+            this.f0 = f0;
+            this.f1 = f1;
+            this.f2 = f2;
+            this.total = Math.max(0.1f, total);
+            this.amplitude = amplitude * HEADROOM;
+            this.harmonics = harmonics;
+            this.reverb = reverb;
+            this.vib = vibratoHz;
+            this.vibPhase = vibPhase;
+            float energy = 0f;
+            for (float h : harmonics) energy += h * h;
+            this.norm = energy <= 0f ? 1f : 1f / (float) Math.sqrt(energy);
+        }
+
+        @Override
+        public boolean render(float[] left, float[] right, float[] send, int frames, float sampleRate) {
+            float step = 1f / sampleRate;
+            for (int i = 0; i < frames; i++) {
+                if (t >= total) return false;
+                float u = t / total;
+                float f;
+                if (u < 0.22f) {
+                    float k = u / 0.22f;
+                    f = f0 + (f1 - f0) * (1f - (1f - k) * (1f - k));
+                } else if (u < 0.72f) {
+                    f = f1 * (1f - 0.04f * (u - 0.22f) / 0.5f);
+                } else {
+                    float k = (u - 0.72f) / 0.28f;
+                    f = f1 * 0.96f + (f2 - f1 * 0.96f) * k * k;
+                }
+                float depth = 0.004f + 0.012f * Math.min(1f, u / 0.6f);
+                f *= 1f + depth * (float) Math.sin((t * vib + vibPhase) * Math.PI * 2);
+                float in = Math.min(1f, u / 0.12f);
+                float out = u > 0.7f ? (1f - u) / 0.3f : 1f;
+                float env = in * (float) Math.sqrt(Math.max(0f, out));
+                float v = 0f;
+                for (int h = 0; h < harmonics.length; h++) v += harmonics[h] * (float) Math.sin(phase * (h + 1));
+                v *= norm * env * amplitude;
+                left[i] += v;
+                right[i] += v;
+                send[i] += v * reverb;
+                phase += Math.PI * 2 * f * step;
+                if (phase > Math.PI * 2) phase -= Math.PI * 2;
+                t += step;
+            }
+            return true;
+        }
     }
 
     /** Wisp: it comes apart - a crackle of the charge and a soft puff. */
@@ -2631,6 +2887,170 @@ public final class Voices {
         return out.toArray(new Voice[0]);
     }
 
+    // ================================================================== the Egg (the Ender Dragon)
+    // D minor under the build-up, D major for a win. A knock from inside is a muffled thump with the shell's own dry
+    // "tock" over it, a semitone higher and harder every time, and a crackle as the crack opens.
+
+    /** The End under the egg: a low D and its fifth, growing a little all the way to the hit. */
+    public static Voice[] eggDrone(float seconds) {
+        return new Voice[]{
+                new Shaped(73.42f, 73.42f, seconds, 0.15f, Shaped.RISE, new float[]{1f, 0.5f, 0.25f}, 0.6f, 0f),
+                new Shaped(110f, 110f, seconds, 0.06f, Shaped.RISE, new float[]{1f, 0.3f}, 0.6f, 0f),
+                new Shaped(1174.66f, 1174.66f, seconds, 0.010f, Shaped.RISE, new float[]{1f}, 0.9f, 5f),
+        };
+    }
+
+    /**
+     * A knock from inside the egg, {@code i} of them so far and {@code k} 0..1 of the way through: the thump of whatever
+     * is in there, the shell's tock a semitone up each time, and the crack opening after it.
+     */
+    public static Voice[] eggKnock(int i, float k, long seed) {
+        float amp = 0.7f + 0.5f * k;
+        float tock = 880f * (float) Math.pow(2, Math.min(i, 12) / 12.0);
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        out.add(tone(96f, 52f, 0.17f, 0.34f * amp, 0.003f, new float[]{1f, 0.5f, 0.2f}, 0.35f));
+        out.add(noise(150f, 1.0f, 0.09f, 0.12f * amp, 0.002f, 0.25f, seed));
+        out.add(tone(tock, tock * 0.98f, 0.09f, 0.11f * amp, 0.0008f, new float[]{1f, 0.3f, 0.12f}, 0.5f));
+        out.add(tone(tock * 2.76f, tock * 2.76f, 0.05f, 0.035f * amp, 0.0005f, new float[]{1f}, 0.5f));
+        // The crack: a few dry ticks, each a little later and quieter.
+        java.util.Random r = new java.util.Random(seed);
+        for (int c = 0; c < 4; c++) {
+            float at = 0.03f + 0.035f * c + 0.02f * r.nextFloat();
+            out.add(after(at, noise(3200f + 2600f * r.nextFloat(), 2.2f, 0.022f, (0.09f - 0.015f * c) * amp, 0.0005f, 0.3f, seed + 1 + c)));
+        }
+        return out.toArray(new Voice[0]);
+    }
+
+    /** The second half of the build-up: D and A sliding up an octave with the E flat rubbing on them, cut dead at the hit. */
+    public static Voice[] eggBuild(float seconds) {
+        float[] rich = {1f, 0.5f, 0.3f, 0.18f, 0.1f};
+        return new Voice[]{
+                new Shaped(73.42f, 146.83f, seconds, 0.24f, Shaped.RISE, rich, 0.6f, 0f),
+                new Shaped(110f, 220f, seconds, 0.16f, Shaped.RISE, rich, 0.6f, 0f),
+                new Shaped(77.78f, 155.56f, seconds, 0.07f, Shaped.RISE, rich, 0.6f, 0f),
+                noise(1800f, 1f, seconds, 0.06f, seconds * 0.95f, 0.8f, 7401L),
+                noise(420f, 0.7f, seconds, 0.10f, seconds * 0.95f, 0.6f, 7402L),
+        };
+    }
+
+    /** The light racing in the held breath: a glass tick a step, climbing. */
+    public static Voice[] eggRace(int i) {
+        float hz = 1174.66f * (float) Math.pow(2, Math.min(i, 12) / 12.0);
+        return new Voice[]{tone(hz, hz, 0.06f, 0.06f + 0.008f * Math.min(i, 8), 0.0005f, new float[]{1f, 0.25f}, 0.7f)};
+    }
+
+    /** The held breath itself: air drawn in, up to the hit. */
+    public static Voice[] eggBreath(float seconds, long seed) {
+        return new Voice[]{
+                noise(3000f, 0.9f, seconds, 0.10f, seconds * 0.97f, 0.3f, seed),
+                noise(800f, 0.8f, seconds, 0.07f, seconds * 0.97f, 0.3f, seed + 1),
+        };
+    }
+
+    /** A bust: the last knock lands on nothing - a dull thud, the light's hum falling away, a last dry tick or two. */
+    public static Voice[] eggDud(long seed) {
+        return new Voice[]{
+                tone(84f, 38f, 0.5f, 0.42f, 0.003f, new float[]{1f, 0.45f, 0.2f}, 0.5f),
+                noise(260f, 0.8f, 0.22f, 0.16f, 0.002f, 0.4f, seed),
+                new Shaped(293.66f, 146.83f, 0.7f, 0.10f, Shaped.PAD, new float[]{1f, 0.4f, 0.2f}, 0.7f, 0f),
+                after(0.16f, noise(3400f, 2.2f, 0.02f, 0.07f, 0.0005f, 0.3f, seed + 1)),
+                after(0.30f, noise(2900f, 2.2f, 0.02f, 0.05f, 0.0005f, 0.3f, seed + 2)),
+                after(0.46f, noise(2500f, 2.2f, 0.02f, 0.035f, 0.0005f, 0.3f, seed + 3)),
+        };
+    }
+
+    /**
+     * The shell bursting: the crack of it, a low blow under it, and its pieces ringing as they fly - over
+     * {@code seconds} (short at full speed, long when the hit is in slow motion).
+     */
+    public static Voice[] eggBurst(float seconds, long seed) {
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        out.add(noise(2600f, 0.9f, 0.16f, 0.34f, 0.0008f, 0.5f, seed));
+        out.add(noise(6200f, 1.4f, 0.10f, 0.16f, 0.0005f, 0.5f, seed + 1));
+        out.add(tone(92f, 44f, 0.45f, 0.44f, 0.002f, new float[]{1f, 0.5f, 0.2f}, 0.6f));
+        java.util.Random r = new java.util.Random(seed);
+        int n = 14 + Math.round(10f * Math.min(1.5f, seconds));
+        for (int i = 0; i < n; i++) {
+            float at = 0.02f + seconds * r.nextFloat() * r.nextFloat();
+            float hz = 1500f + 3000f * r.nextFloat();
+            out.add(after(at, tone(hz, hz * 0.985f, 0.07f + 0.08f * r.nextFloat(), 0.05f * (1f - 0.5f * at / Math.max(0.1f, seconds)), 0.0006f,
+                    new float[]{1f, 0.3f}, 0.75f)));
+        }
+        return out.toArray(new Voice[0]);
+    }
+
+    /** A win, as the drop stands there: a D major chord and bells; the big ones a second chord over it and a shimmer. */
+    public static Voice[] eggArrive(boolean big, long seed) {
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        float[] brass = {1f, 0.8f, 0.65f, 0.5f, 0.4f, 0.3f, 0.2f};
+        out.add(tone(73.42f, 73.42f, 2.4f, 0.28f, 0.004f, new float[]{1f, 0f, 0.5f, 0f, 0.3f}, 0.85f));
+        for (float hz : new float[]{146.83f, 185f, 220f, 293.66f}) out.add(tone(hz, hz, 1.2f, 0.10f, 0.02f, brass, 0.7f));
+        for (Voice v : chime(big ? 5 : 3, 587.33f)) out.add(after(0.08f, v));
+        if (big) {
+            for (float hz : new float[]{196f, 246.94f, 293.66f, 392f}) out.add(after(0.4f, tone(hz, hz, 1.4f, 0.09f, 0.02f, brass, 0.75f)));
+            out.add(noise(9000f, 3f, 2.0f, 0.045f, 0.05f, 0.97f, seed));
+            java.util.Random r = new java.util.Random(seed);
+            for (int i = 0; i < 30; i++) {
+                float at = 0.4f + 1.6f * r.nextFloat();
+                float hz = 3000f + r.nextFloat() * 3000f;
+                out.add(after(at, tone(hz, hz, 0.05f + 0.06f * r.nextFloat(), 0.03f, 0.0005f, new float[]{1f, 0.3f}, 0.8f)));
+            }
+        }
+        return out.toArray(new Voice[0]);
+    }
+
+    /** Under the drop while it is shown: D major held and breathing. */
+    public static Voice[] eggGlow(float seconds, boolean big) {
+        float[] soft = {1f, 0.35f, 0.15f};
+        float amp = big ? 0.08f : 0.048f;
+        java.util.List<Voice> out = new java.util.ArrayList<>();
+        for (float hz : new float[]{146.83f, 185f, 220f, 293.66f}) out.add(new Shaped(hz, hz, seconds, amp, Shaped.PAD, soft, 0.9f, 4.5f));
+        return out.toArray(new Voice[0]);
+    }
+
+    /** The dye: the hit that stops everything - a glass ping, the floor dropping out, then only a thin held note. */
+    public static Voice[] eggFreeze(float seconds, long seed) {
+        return new Voice[]{
+                tone(2349.32f, 2349.32f, 1.1f, 0.16f, 0.001f, new float[]{1f, 0.3f, 0.12f}, 0.9f),
+                tone(110f, 36f, 0.7f, 0.40f, 0.003f, new float[]{1f, 0.45f, 0.2f}, 0.7f),
+                noise(320f, 0.8f, 0.5f, 0.14f, 0.004f, 0.8f, seed),
+                new Shaped(587.33f, 587.33f, seconds, 0.035f, Shaped.PAD, new float[]{1f, 0.2f}, 0.9f, 3f),
+        };
+    }
+
+    /** The pearl climbing the shell: a glass note a step, up D major. */
+    public static Voice[] eggPearl(int i) {
+        int[] major = {0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24};
+        float hz = 587.33f * (float) Math.pow(2, major[Math.min(i, major.length - 1)] / 12.0);
+        return new Voice[]{
+                tone(hz, hz, 0.5f, 0.09f, 0.002f, new float[]{1f, 0.3f, 0.1f}, 0.9f),
+                tone(hz * 2f, hz * 2f, 0.3f, 0.03f, 0.002f, new float[]{1f}, 0.9f),
+        };
+    }
+
+    /** The dye's egg winding up: D and A climbing two octaves with air rushing under them, louder all the way. */
+    public static Voice[] eggSpin(float seconds) {
+        float[] glass = {1f, 0.3f, 0.12f};
+        return new Voice[]{
+                new Shaped(146.83f, 587.33f, seconds, 0.15f, Shaped.RISE, glass, 0.85f, 0f),
+                new Shaped(220f, 880f, seconds, 0.10f, Shaped.RISE, glass, 0.85f, 0f),
+                new Shaped(587.33f, 2349.32f, seconds, 0.03f, Shaped.RISE, new float[]{1f}, 0.9f, 6f),
+                noise(2200f, 0.9f, seconds, 0.09f, seconds * 0.96f, 0.6f, 7411L),
+                noise(600f, 0.8f, seconds, 0.07f, seconds * 0.96f, 0.5f, 7412L),
+        };
+    }
+
+    /** The dye's egg becoming the dye: one bright glass note with its octaves, and the floor of it under. */
+    public static Voice[] eggForm(long seed) {
+        return new Voice[]{
+                tone(1174.66f, 1174.66f, 1.4f, 0.16f, 0.001f, new float[]{1f, 0.35f, 0.15f}, 0.92f),
+                tone(2349.32f, 2349.32f, 1.0f, 0.07f, 0.001f, new float[]{1f, 0.2f}, 0.92f),
+                tone(587.33f, 587.33f, 1.2f, 0.10f, 0.002f, new float[]{1f, 0.3f}, 0.9f),
+                tone(98f, 40f, 0.6f, 0.36f, 0.003f, new float[]{1f, 0.45f, 0.2f}, 0.7f),
+                noise(6000f, 1.6f, 0.14f, 0.10f, 0.0008f, 0.8f, seed),
+        };
+    }
+
     // ================================================================== the score
 
     /**
@@ -2639,6 +3059,15 @@ public final class Voices {
      * pulse on the root. Each ending plays it in its own key and mode, so each has its own voice.
      */
     public static Voice[] score(float root, int[] scale, float seconds) {
+        return score(root, scale, seconds, 0.34f, 0.24f);
+    }
+
+    /**
+     * The same score at a pace of its own: a note every {@code first} seconds at the start, {@code first - drop} at the
+     * end. The Seraph's long endings play it slower (the user, 2026-11-09: the Idol's sound came too fast) - over five
+     * seconds the usual pace ran to ten notes a second.
+     */
+    public static Voice[] score(float root, int[] scale, float seconds, float first, float drop) {
         java.util.List<Voice> out = new java.util.ArrayList<>();
         float[] pluck = {1f, 0.45f, 0.2f, 0.08f};
         float t = 0f;
@@ -2651,7 +3080,7 @@ public final class Voices {
             float hz = root * 2f * (float) Math.pow(2, (step + 12 * octave) / 12.0);
             out.add(after(t, tone(hz, hz, 0.45f, 0.085f + 0.12f * u, 0.002f, pluck, 0.85f)));
             if (i % 4 == 0) out.add(after(t, tone(root / 2f, root / 2f, 0.5f, 0.17f + 0.13f * u, 0.004f, new float[]{1f, 0.3f}, 0.6f)));
-            t += 0.34f - 0.24f * u;
+            t += first - drop * u;
             i++;
         }
         return out.toArray(new Voice[0]);

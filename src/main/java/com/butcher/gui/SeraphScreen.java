@@ -9,7 +9,6 @@ import com.butcher.render.ChopScene;
 import com.butcher.render.HeadSkins;
 import com.butcher.render.SeraphScene;
 import com.butcher.render.MeshRenderer;
-import com.butcher.render.DragonRig;
 import com.butcher.render.PixelLayer;
 import com.butcher.render.RasterImage;
 import com.butcher.render.TextureBank;
@@ -54,13 +53,13 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
     private final MeshRenderer meshes = new MeshRenderer();
     private static final Mesh HEAD = PlayerHeadMesh.head();
     private static final float HEAD_SPAN = PlayerHeadMesh.HEAD + 2 * PlayerHeadMesh.HAT_INFLATE;
-    /** The particles, lasers, cracks' edges and the rest of the pixel effects, drawn as one image (PixelLayer). */
+    /** The pixel effects in front of the models (sparks, shards, bursts, paint), drawn as one image (PixelLayer). */
     private static final PixelLayer PIXELS = new PixelLayer("seraph_pixels");
-    /** The Dragon's paint pool: on the ground, under everything else, so its own layer drawn first. */
-    private static final PixelLayer GROUND = new PixelLayer("seraph_ground");
-    /** The rasterised Ender Dragon, one image a frame. */
-    private static final RasterImage DRAGON_IMAGE = new RasterImage("seraph_dragon");
-    private boolean dragonTextures;
+    /** The pixel effects behind the models: the void creeping in, the End's particles, the rays round a drop. */
+    private static final PixelLayer BEHIND = new PixelLayer("seraph_behind");
+    /** Each CPU image a frame draws, by its key: the whole scene's models are one (SeraphScene.SCENE). */
+    private static final java.util.Map<String, RasterImage> IMAGES = new java.util.HashMap<>();
+    private boolean textures, skinned, frontDrawn;
 
     // Each sound once, whatever frames fall.
     private java.util.List<SeraphSound.Cue> cues;
@@ -80,9 +79,15 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
         this.tl = new SeraphTimeline(this.drop, seed);
         this.cues = SeraphSound.schedule(tl);
         requestPrice();
+        prewarmSkin();
         if (!test && this.drop.win()) tier = com.butcher.detect.HellionDrops.freshTier();
         count();
         shortBust();
+    }
+
+    /** The drop's skin as pixels (the Eye's core is rasterised with it): fetched now, cached on disk after the first time. */
+    private void prewarmSkin() {
+        if (drop.head && drop.art != null) HeadSkins.SLAYER.pixels(drop.art);
     }
 
     private void requestPrice() {
@@ -137,6 +142,8 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
         cueAt = 0;
         while (cueAt < cues.size() && cues.get(cueAt).at <= lastT) cueAt++;
         requestPrice();
+        prewarmSkin();
+        skinned = false;
         if (!test && this.drop.win()) tier = com.butcher.detect.HellionDrops.freshTier();
         count();
         shortBust();
@@ -161,45 +168,50 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
             count();
             shortBust();
         }
-        sounds(t);
+        // Heard on its frame: the cues run a lead ahead of the picture (ButcherAudio.LEAD_MS) - and while the kill's drop
+        // is still unknown, never as far as the reveal, where the outcome is heard.
+        long heard = ButcherAudio.ahead(t, clock.speed());
+        sounds(pending ? Math.min(heard, com.butcher.anim.SeraphTimeline.REVEAL - 1) : heard);
         lastT = t;
-        // The game's own textures - enderman, beacon, obsidian, glass, beams, End Crystal, End sky, End
-        // stone - adopted every frame (free once there; /butcher reload forgets them). None is animated.
-        for (int i = 0; i < SeraphScene.ADOPT.length; i++) {
-            TextureBank.adopt(SeraphScene.ADOPT[i], Identifier.withDefaultNamespace(SeraphScene.ADOPT_PATH[i]),
-                    SeraphScene.ADOPT_SIZE[i][0], SeraphScene.ADOPT_SIZE[i][1]);
+        // Every model is rasterised on the CPU with a depth buffer (SeraphScene.SCENE), so its textures are read as
+        // pixels - the game's own, through the resource manager, so a resource pack's are the ones drawn. Once a cutscene.
+        if (!textures) {
+            SeraphScene.loadTextures(ButcherClient::readGameTexture);
+            textures = true;
         }
-        if (tl.ending() == SeraphTimeline.Ending.DRAGON) {
-            // The real Ender Dragon: the game's own model posed by its own code (DragonRig), rasterised on the
-            // CPU with a depth buffer (ModelRaster), so its textures are read as pixels - through the resource
-            // manager, so a resource pack's dragon is the one drawn. Once per cutscene.
-            if (!dragonTextures) {
-                SeraphScene.RASTER.texture(0, ButcherClient.readGameTexture("textures/entity/enderdragon/dragon.png"));
-                SeraphScene.RASTER.texture(1, ButcherClient.readGameTexture("textures/entity/enderdragon/dragon_eyes.png"));
-                dragonTextures = true;
+        if (!skinned && drop.head && drop.art != null) {
+            java.awt.image.BufferedImage skin = HeadSkins.SLAYER.pixels(drop.art);
+            if (skin != null) {
+                SeraphScene.dropSkin(skin);
+                skinned = true;
             }
-            if (SeraphScene.dragon == null) SeraphScene.dragon = new DragonRig();
-            // As many image pixels a GUI pixel as the screen has, up to 2: the cost goes with the pixel count
-            // (~2-4 ms at 2), and the dragon is about one texel a GUI pixel anyway.
-            SeraphScene.rasterScale = Math.max(1, Math.min(2, Minecraft.getInstance().getWindow().getGuiScale()));
         }
+        // As many image pixels a GUI pixel as the screen has, up to 2 (ModelRaster's budget lowers it on a big screen).
+        SeraphScene.rasterScale = Math.max(1, Math.min(2, Minecraft.getInstance().getWindow().getGuiScale()));
         SeraphScene.bannerWord = tier;
         SeraphScene.nthNote = nth;
         ChopScene.calm = (ButcherClient.config != null && ButcherClient.config.calmEffects) || com.butcher.Safety.slow();
         ChopScene.shakeK = ButcherClient.config == null ? 1f : ButcherClient.config.seraphShake / 100f;
         SeraphScene.showBanner = ButcherClient.config == null || ButcherClient.config.seraphBanner;
         this.g = g;
-        GROUND.begin(width, height, SeraphScene.unitFor(height));
-        SeraphScene.under = GROUND;
-        SeraphScene.flushUnder = () -> GROUND.end(g);
-        PIXELS.begin(width, height, SeraphScene.unitFor(height));
+        BEHIND.begin(width, height, SeraphScene.fineUnit(height));
+        SeraphScene.under = BEHIND;
+        SeraphScene.flushUnder = () -> BEHIND.end(g);
+        PIXELS.begin(width, height, SeraphScene.fineUnit(height));
+        frontDrawn = false;
+        SeraphScene.flushFront = () -> {
+            if (frontDrawn) return;
+            frontDrawn = true;
+            PIXELS.end(g);
+        };
         try {
             SeraphScene.draw(this, PIXELS, tl, t, width, height);
         } finally {
             SeraphScene.under = null;
             SeraphScene.flushUnder = null;
+            SeraphScene.flushFront = null;
         }
-        PIXELS.end(g);
+        if (!frontDrawn) PIXELS.end(g);
         this.g = null;
         // The game itself, live, in a corner (SkyMaxx's gameplay view) - drawn last, over everything.
         com.butcher.render.GameplayView.draw(g, pipFade(), 0xFF9B4DCA);
@@ -277,7 +289,7 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
 
     @Override
     public void image(String key, int[] argb, int iw, int ih, float x, float y, float w, float h) {
-        DRAGON_IMAGE.draw(g, argb, iw, ih, x, y, w, h);
+        IMAGES.computeIfAbsent(key, RasterImage::new).draw(g, argb, iw, ih, x, y, w, h);
     }
 
     @Override
@@ -347,6 +359,9 @@ public class SeraphScreen extends Screen implements ChopScene.Canvas, Cutscene {
             shard(cx, cy, size, a);
             return;
         }
+        // A slab a texel thick that sways and turns (SolidItems), never a flat picture; books glint.
+        if (com.butcher.render.SolidItems.draw(g, "minecraft:textures/item/" + drop.art + ".png", cx, cy, size, a / 255f,
+                drop.art.contains("enchanted_book"))) return;
         Identifier tex = Identifier.withDefaultNamespace("textures/item/" + drop.art + ".png");
         float s = size / 16f, ink = Math.max(1.5f, size / 16f);
         int x = Math.round(cx - size / 2f), y = Math.round(cy - size / 2f);

@@ -39,6 +39,11 @@ public final class ChopScene {
             return text.length() * 6f * scale;
         }
 
+        /** The drop's name's width as {@link #name} draws it whole at {@code scale} (the default guesses). */
+        default float nameWidth(float scale) {
+            return 96f * scale;
+        }
+
         /**
          * A creature's nametag over it. The game draws the creature's real one (Eruption: Hypixel's level, icons and
          * colours); anything else draws {@code fallback} as plain text.
@@ -159,6 +164,15 @@ public final class ChopScene {
         l[0] = x; l[1] = y; l[2] = z; l[3] = radius; l[4] = Float.intBitsToFloat(rgb); l[5] = strength;
     }
     static float faceAlpha = 1f, sceneAlpha = 1f, inkWidth = 0f, yShift = 0f;
+    /**
+     * How far every face is darkened towards the dim's colour (0 = as lit). A box scene goes out by this first and only then by
+     * alpha: boxes faded by alpha show each other through, the faces behind as well as in front (Necron's Chest).
+     */
+    static float sceneDark = 0f;
+    /** What {@link #sceneDark} goes to: about the colour of the dim over a night world, so the shapes melt into it. */
+    static final int DARK = 0x16161F;
+    /** The boxes' own alpha while a scene goes out dark ({@link #sceneDark}), or -1: {@link #sceneAlpha}, as everything. */
+    static float quadAlpha = -1f;
     static final float[][] INK = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-0.71f, -0.71f}, {0.71f, -0.71f}, {-0.71f, 0.71f}, {0.71f, 0.71f}};
     /**
      * A box's ink as four diagonal stamps a face, not eight: half the draw calls, and for any face wider than the ink
@@ -185,6 +199,11 @@ public final class ChopScene {
         itemSize = size;
         c.item(x, y, size, alpha, yaw);
     }
+    /**
+     * Whether a screen lays its dark plate behind each line of text it draws. A scene that lays one backing behind a
+     * whole block of words (Polish.showcase) turns it off for those lines, and back on after them.
+     */
+    public static boolean plates = true;
     /** "Calmer effects" (the menu): no screen shake and softer flashes, in every animation. Set by the screens. */
     public static boolean calm;
     /** The playing animation's own "Screen shake", 0..2 - set per frame by its screen, as calm is. */
@@ -210,6 +229,8 @@ public final class ChopScene {
         c.sprite(ChopArt.TEX_GLOW, w / 2f, h * 0.55f, w * 1.1f, h * 1.3f, 0f, alpha(0.35f * master) | 0x2A1838);
 
         if (tl.unmade()) sky(tl, t, w, h, c);
+        // Christmas: snow behind everything, on the scene's clock, so it hangs in the air when the Dye stops time.
+        Snow.screen(c::fill, w, h, Snow.unitFor(h), tl.sceneTime(t), master);
 
         // The block, the head and the cleaver run on the scene's own clock, which the Dye stops.
         long ts = tl.sceneTime(t);
@@ -231,12 +252,16 @@ public final class ChopScene {
         sceneAlpha = solid * fall[1];
         if (sceneAlpha > 0.01f) {
             ChopSpecials.beforeBlock(tl, t, c);
+            // The creature's own animation (ChopActs): what of it lies on the ground behind the board.
+            ChopActs.draw(tl, ts, ChopActs.GROUND, c);
             gild = ChopSpecials.gild(tl, t);
             glintHook = ChopSpecials.glint(tl, t);
             block(c);
             gild = null;
             ChopSpecials.onBlock(tl, t, c);
             splitGlowBehind(tl, ts, c);
+            // ... what of it is over the board, behind the head.
+            ChopActs.draw(tl, ts, ChopActs.BEHIND, c);
             // Chips behind the head go before it, the rest after the blade.
             gild = ChopSpecials.gild(tl, t);
             chips(tl, ts, false, c);
@@ -254,10 +279,14 @@ public final class ChopScene {
             cracks(tl, ts, c);
             smear(tl, ts, c);
             cleaverAt(tl, ts, c, 1f, true, IN_FRONT);
+            // The hat after the blade: the blade only ever comes at it from the far side, so the hat is always nearer.
+            if (com.butcher.Seasonal.christmas()) santaHat(tl, ts, c);
             gild = ChopSpecials.gild(tl, t);
             chips(tl, ts, true, c);
             gild = null;
             crumble(tl, ts, c);
+            // ... and what of it is in front.
+            ChopActs.draw(tl, ts, ChopActs.FRONT, c);
         }
         yShift = 0f;
         sceneAlpha = master;
@@ -303,8 +332,31 @@ public final class ChopScene {
         float wx = x - fx, wy = y + yShift - fy, wz = z - fz;
         float rx = wx * cy + wz * sy;
         float rz = -wx * sy + wz * cy;
-        P[0] = sx0 + rx * size;
-        P[1] = sy0 - (wy * cp + rz * sp) * size;
+        if (rollS == 0f) {
+            P[0] = sx0 + rx * size;
+            P[1] = sy0 - (wy * cp + rz * sp) * size;
+            return;
+        }
+        // The camera turned about its own axis (a Dutch angle): the screen offset turned by the roll.
+        float ux = rx * size, uy = (wy * cp + rz * sp) * size;
+        P[0] = sx0 + ux * rollC - uy * rollS;
+        P[1] = sy0 - (ux * rollS + uy * rollC);
+    }
+
+    /**
+     * The camera's roll (cos, sin): 0 everywhere but the Celeste Dye's fight, which sets it per frame and puts it back
+     * ({@link #roll(float)}); every other scene's projection is untouched while it is 0.
+     */
+    static float rollC = 1f, rollS = 0f;
+
+    static void roll(float radians) {
+        if (Math.abs(radians) < 1e-5f) {
+            rollC = 1f;
+            rollS = 0f;
+        } else {
+            rollC = (float) Math.cos(radians);
+            rollS = (float) Math.sin(radians);
+        }
     }
 
     /** Larger is nearer. */
@@ -417,7 +469,8 @@ public final class ChopScene {
     }
 
     static void emit(Canvas c, String tex, float ox, float oy, float ux, float uy, float vx, float vy, int[] rect, int tint) {
-        float fade = faceAlpha * sceneAlpha;
+        if (sceneDark > 0f) tint = (tint & 0xFF000000) | mix(tint & 0xFFFFFF, DARK, Math.min(1f, sceneDark));
+        float fade = faceAlpha * (quadAlpha >= 0f ? quadAlpha : sceneAlpha);
         if (fade < 1f) {
             if (fade <= 0.01f) return;
             tint = (tint & 0xFFFFFF) | Math.round(fade * (tint >>> 24)) << 24;
@@ -460,6 +513,13 @@ public final class ChopScene {
         float hy = ChopTimeline.BLOCK_H / 2f * blockPop;
         box(0f, -hy, 0f, 0f, 0f, 0f, ChopTimeline.BLOCK_W * blockPop, hy, ChopTimeline.BLOCK_D * blockPop, all(SHEET),
                 new int[][]{side, side, top, side, side, side}, 0.95f, 0.9f, 0.88f, 0f, 1f, c);
+        // Christmas: a thin layer of snow on the board, a little in from its edges.
+        if (com.butcher.Seasonal.christmas()) {
+            int[] snow = {0, 0, 16, 16}, rim = {0, 0, 16, 1};
+            box(0f, 0.12f * blockPop, 0f, 0f, 0f, 0f, (ChopTimeline.BLOCK_W - 0.5f) * blockPop, 0.12f * blockPop,
+                    (ChopTimeline.BLOCK_D - 0.5f) * blockPop, all(com.butcher.render.art.ChristmasArt.TEX_SNOW),
+                    new int[][]{rim, rim, snow, null, rim, rim}, 1f, 1f, 1f, 0.1f, 1f, c);
+        }
     }
 
     /** The skin rects of a head, whole: {+X, -X, +Y, -Y, +Z, -Z} = left, right, top, bottom, front, back. */
@@ -494,6 +554,35 @@ public final class ChopScene {
             if (left) halfHead(skin, lcx, lcy, th, true, hv[1] * blow[3], tl, t, c);
             else halfHead(skin, rcx, rcy, -th, false, hv[1] * blow[3], tl, t, c);
         }
+    }
+
+    /**
+     * Christmas: the creature's Santa hat ({@link ChristmasHat}) - on its head as it drops onto the board, then swatted
+     * off by the cleaver's flat as the blade comes in ({@link ChopTimeline#hatKnock}), tumbling away towards the camera
+     * faster than the blade is moving, so the two never meet. The same in every run, so it says nothing about the drop.
+     */
+    static void santaHat(ChopTimeline tl, long t, Canvas c) {
+        if (t >= ChopTimeline.SPLIT || !tl.wearsHat()) return;
+        float headY = ChopTimeline.HEAD + tl.headDrop(t);
+        long knock = tl.hatKnock();
+        if (t < knock) {
+            float[][] ax = ChristmasHat.axes(0f, 0f);
+            ChristmasHat.draw(c, 0f, headY, 0f, ax[0], ax[1], ax[2], 1f, 1f);
+            return;
+        }
+        float sec = (t - knock) / 1000f;
+        if (sec > 1.05f) return;
+        // Struck on its +X side: it flies to -X, spinning, its top tipping that way (a positive roll tips it to -X) -
+        // but only a little: -X is the camera's side, and tipped further the brim's flat white underside faced the camera.
+        float v = Math.max(34f, 1.3f * tl.swatSpeed());
+        float[][] ax = ChristmasHat.axes(-4f * sec, 0.45f * (1f - (float) Math.exp(-6f * sec)));
+        // Turned about its own middle, not the head's: (0, 9, -3) in head units.
+        float mx = 0f, my = 9f, mz = -3f;
+        float hx = -v * sec, hy = headY + my + 16f * sec - 38f * sec * sec, hz = mz + 3f * sec;
+        float x = hx - (ax[0][0] * mx + ax[1][0] * my + ax[2][0] * mz);
+        float y = hy - (ax[0][1] * mx + ax[1][1] * my + ax[2][1] * mz);
+        float z = hz - (ax[0][2] * mx + ax[1][2] * my + ax[2][2] * mz);
+        ChristmasHat.draw(c, x, y, z, ax[0], ax[1], ax[2], 1f, 1f - ease01((sec - 0.75f) / 0.3f));
     }
 
     static void wholeHead(String skin, float x, float y, float z, float half, float az, float alpha, Canvas c) {
@@ -889,6 +978,12 @@ public final class ChopScene {
             int[] rect = skin == null ? ChopArt.FLESH : new int[]{r.nextInt(30), 8 + r.nextInt(6), 2, 2};
             String tex = skin == null ? SHEET : skin;
             float cs = 0.4f + r.nextFloat() * 0.3f;
+            // Christmas: a bust crumbles into lumps of coal.
+            if (com.butcher.Seasonal.christmas()) {
+                tex = com.butcher.render.art.ChristmasArt.TEX_COAL;
+                rect = new int[]{(i * 5) % 12, (i * 3) % 12, 4, 4};
+                cs *= 1.3f;
+            }
             box(x, y, z, sec * 3f, sec * 2f, 0f, cs, cs, cs, all(tex), new int[][]{rect, rect, rect, rect, rect, rect},
                     0.9f, 0.9f, 0.9f, 0f, 1f - ease01((u - 0.5f) / 0.5f), c);
         }

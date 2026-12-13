@@ -22,10 +22,25 @@ public enum Chapter {
     AUTOMATON("The Automaton", "Precursor Remnants", 0xFFC9A43A, 0xFF85661A, "comparator"),
     EYE("Summoning Eye", "Special Zealots", 0xFFC35BFF, 0xFF7A2CB0, "ender_eye"),
     // Added 2026-11-01 for the launch, last for the same reason; its tab goes on the right with the 2026-10-26 five.
-    NUCLEUS("Crystal Nucleus", "The Vault and the Gauntlet", 0xFFE86FB4, 0xFF9A3A72, "head:nucleus:AMETHYST_CRYSTAL");
+    NUCLEUS("Crystal Nucleus", "The Vault and the Gauntlet", 0xFFE86FB4, 0xFF9A3A72, "head:nucleus:AMETHYST_CRYSTAL"),
+    // Added 2026-11-13 (the user), last again: water fishing's two (SkyMaxx's, merged) and the Ender Dragons.
+    TIKI("Wiki Tiki", "The Totem", 0xFFD9923A, 0xFF8F5A1A, "jungle_log"),
+    TITANOBOA("Titanoboa", "The Rifle", 0xFF3FA36B, 0xFF1F6A3E, "mangrove_roots"),
+    DRAGON("Ender Dragons", "The Egg", 0xFF8A6CFF, 0xFF4A2CB0, "dragon_egg"),
+    // Added 2026-12-13 (the user), last again: the Hunt (Sven Packmaster V) and Necron's Chest.
+    SVEN("The Hunt", "Sven Packmaster V", 0xFFB8C8E8, 0xFF3E5482, "bone"),
+    NECRON("Necron's Chest", "Floor VII", 0xFFB05CFF, 0xFF6A2AA8, "chest");
 
-    /** The book's order: the first nine down the left edge, the ones added since (2026-10-26 on) down the right. */
-    public static final java.util.List<Chapter> BOOK = java.util.List.of(values());
+    /**
+     * The book's order: the first nine down the left edge, the ones added since (2026-10-26 on) down the right. A
+     * chapter whose animation is not shown to players ({@link #shown()}) is left out.
+     */
+    public static final java.util.List<Chapter> BOOK = java.util.Arrays.stream(values()).filter(Chapter::shown).toList();
+
+    /** Whether players see this chapter at all: the Ender Dragons' waits for its detection ({@link com.butcher.Maintenance#DRAGON}). */
+    public boolean shown() {
+        return !(this == DRAGON && com.butcher.Maintenance.DRAGON);
+    }
 
     /** This chapter's place in {@link #BOOK}. */
     public int place() {

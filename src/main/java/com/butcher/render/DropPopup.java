@@ -11,24 +11,34 @@ import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Plays {@link DropPopupScene} in the game: the small pop-up over the hotbar for an Automaton's robot part, a Summoning
  * Eye, a Crop Fever drop or a Garden visitor's gift. Not a cutscene - nothing is dimmed or hidden; drawn after the HUD by
  * {@code ButcherClient.drawOwnHud}, as Fin and Wisp are. The drop is the real item ({@link DropArt}, {@link DropIcon}).
  *
- * A Crop Fever can give drops seconds apart, so a harvest waits its turn behind the one showing (up to four); any other
- * pop-up starts over the top, and a harvest it cuts short goes back to the front of the line.
+ * A Crop Fever can give drops seconds apart, so a harvest waits its turn behind the one showing (up to four). An Automaton
+ * part that comes while another is up stands beside it, in the same pop-up - or, once the row is as wide as the screen or
+ * the pop-up is on its way out, in the next one - so none is ever missed (the user, 2026-11-24). Any other pop-up starts
+ * over the top, and a harvest it cuts short goes back to the front of the line.
  */
 public final class DropPopup implements ChopScene.Canvas {
     private static final DropPopup CANVAS = new DropPopup();
 
-    private record Entry(DropPopupScene.Pop pop, DropArt art) {
+    /** A pop-up and its drops' art, in order. */
+    private record Entry(DropPopupScene.Pop pop, List<DropArt> arts) {
+        Entry(DropPopupScene.Pop pop, DropArt art) {
+            this(pop, new ArrayList<>(List.of(art)));
+        }
     }
 
     private static Entry current;
     private static long startedAt = -1;
     private static boolean first, second, revealed;
+    /** How many of the Automaton's further parts have been heard coming out of the stone, and landing. */
+    private static int puffed, chimed;
     private static final ArrayDeque<Entry> queue = new ArrayDeque<>();
 
     private GuiGraphicsExtractor g;
@@ -48,9 +58,35 @@ public final class DropPopup implements ChopScene.Canvas {
         return p;
     }
 
-    /** The Automaton's robot part. */
-    public static void showAutomaton(String name, int colour, String line, float intensity, DropArt art) {
-        start(new Entry(pop(DropPopupScene.Kind.AUTOMATON, name, colour, line, intensity), art));
+    /**
+     * The Automaton's robot part; {@code brief} is its line when it stands beside others. One that comes while another is
+     * up joins it: the last pop-up waiting its turn if there is one, else the one showing, unless it is fading or full.
+     */
+    public static void showAutomaton(String name, int colour, String line, String brief, float intensity, DropArt art) {
+        DropPopupScene.Pop p = pop(DropPopupScene.Kind.AUTOMATON, name, colour, line, intensity);
+        p.brief = brief == null ? "" : brief;
+        Entry e = new Entry(p, art), last = queue.peekLast();
+        if (last != null && last.pop.kind == DropPopupScene.Kind.AUTOMATON) {
+            if (!join(last, name, colour, p.brief, art, 0)) queue.add(e);
+        } else if (active() && current.pop.kind == DropPopupScene.Kind.AUTOMATON) {
+            long t = elapsed();
+            if (t >= DropPopupScene.fadeAt(current.pop) || !join(current, name, colour, p.brief, art, t)) queue.add(e);
+        } else {
+            start(e);
+        }
+    }
+
+    /** Puts one more part on {@code e}, {@code t} ms in; false if the row has no room left for it. */
+    private static boolean join(Entry e, String name, int colour, String brief, DropArt art, long t) {
+        if (!DropPopupScene.fits(e.pop, name, brief, WORDS, Minecraft.getInstance().getWindow().getGuiScaledWidth())) return false;
+        DropPopupScene.join(e.pop, name, colour, brief, t);
+        e.arts.add(art);
+        return true;
+    }
+
+    /** The clover: a Lucky Clover Core. */
+    public static void showClover(String name, int colour, String line, float intensity, DropArt art) {
+        start(new Entry(pop(DropPopupScene.Kind.CLOVER, name, colour, line, intensity), art));
     }
 
     /** The rift: a Summoning Eye. */
@@ -87,6 +123,7 @@ public final class DropPopup implements ChopScene.Canvas {
         current = e;
         startedAt = System.currentTimeMillis();
         first = second = revealed = false;
+        puffed = chimed = 0;
     }
 
     public static boolean active() {
@@ -118,28 +155,40 @@ public final class DropPopup implements ChopScene.Canvas {
             start(next);
         }
         long t = elapsed();
-        sounds(t);
+        // Heard on its frame (ButcherAudio.LEAD_MS ahead).
+        int pct = com.butcher.ButcherClient.config == null ? 100 : com.butcher.ButcherClient.config.popupSpeed;
+        sounds(com.butcher.audio.ButcherAudio.ahead(t, Math.max(0.5f, Math.min(2f, pct / 100f))));
         CANVAS.g = g;
-        Font font = Minecraft.getInstance().font;
         // Its squares as a few images, not hundreds of rectangles (BatchCanvas) - a fever's harvests queue up while farming.
         int w = g.guiWidth(), h = g.guiHeight();
         LAYERS.begin(g, w, h, DropPopupScene.P);
         BATCH.begin(CANVAS, LAYERS, w, h, DropPopupScene.P);
         try {
-            DropPopupScene.draw(BATCH, (cx, cy, size, alpha, yaw) -> {
+            DropPopupScene.draw(BATCH, (which, cx, cy, size, alpha, yaw) -> {
                 BATCH.beforeItem(cx, cy, size);
-                CANVAS.icons.draw(g, CANVAS, current.art, cx, cy, size, alpha, yaw);
-            }, (text, cx, cy, argb) -> {
-                float hw = font.width(text) / 2f + 2f;
-                BATCH.before(cx - hw, cy - 6f, cx + hw, cy + 6f);
-                outlined(g, font, text, cx, cy, argb);
-            }, current.pop, t, w, h);
+                CANVAS.icons.draw(g, CANVAS, current.arts.get(which), cx, cy, size, alpha, yaw);
+            }, WORDS, current.pop, t, w, h);
         } finally {
             BATCH.end();
             LAYERS.end();
             CANVAS.g = null;
         }
     }
+
+    private static final DropPopupScene.Words WORDS = new DropPopupScene.Words() {
+        @Override
+        public void line(String text, float cx, float cy, int argb) {
+            Font font = Minecraft.getInstance().font;
+            float hw = font.width(text) / 2f + 2f;
+            BATCH.before(cx - hw, cy - 6f, cx + hw, cy + 6f);
+            outlined(CANVAS.g, font, text, cx, cy, argb);
+        }
+
+        @Override
+        public float width(String text) {
+            return Minecraft.getInstance().font.width(text);
+        }
+    };
 
     private static final BatchCanvas BATCH = new BatchCanvas();
     private static final PixelBatch LAYERS = new PixelBatch("drop_popup");
@@ -166,9 +215,13 @@ public final class DropPopup implements ChopScene.Canvas {
             case AUTOMATON -> c.automatonVolume;
             case EYE -> c.eyeVolume;
             case CROP, GARDEN -> c.gardenVolume;
+            case CLOVER -> c.fishingVolume;
         };
         return Math.max(0f, Math.min(1.5f, pct / 100f));
     }
+
+    /** Semitones over the first part's chime, for each one after it. */
+    private static final int[] MAJOR = {4, 7, 12};
 
     private static void sounds(long t) {
         DropPopupScene.Pop p = current.pop;
@@ -186,6 +239,17 @@ public final class DropPopup implements ChopScene.Canvas {
                 if (!revealed && t >= DropPopupScene.POPPED) {
                     revealed = true;
                     ButcherAudio.onPopupChime(3, 261.63f, gain);
+                    ButcherAudio.onWinBells(gain * 0.8f);
+                }
+                // Each part more: a clank if it comes up out of the stone by itself, and its own chime, a step up a major chord.
+                while (puffed < p.more.size() && t >= DropPopupScene.outAt(p, puffed + 1)) {
+                    if (p.more.get(puffed).joined() >= DropPopupScene.BURST) ButcherAudio.onPopupBurst(p.seed + puffed + 1, gain * 0.5f);
+                    puffed++;
+                }
+                while (chimed < p.more.size() && t >= DropPopupScene.landedAt(p, chimed + 1)) {
+                    int step = MAJOR[chimed % MAJOR.length] + 12 * (chimed / MAJOR.length);
+                    ButcherAudio.onPopupChime(2, 261.63f * (float) Math.pow(2, Math.min(24, step) / 12.0), gain * 0.85f);
+                    chimed++;
                 }
             }
             case EYE -> {
@@ -200,6 +264,7 @@ public final class DropPopup implements ChopScene.Canvas {
                 if (!revealed && t >= DropPopupScene.EYE_POPPED) {
                     revealed = true;
                     ButcherAudio.onPopupChime(p.intensity >= 0.9f ? 5 : 4, 311.13f, gain);
+                    ButcherAudio.onWinBells(gain * 0.8f);
                 }
             }
             case GARDEN -> {
@@ -210,6 +275,22 @@ public final class DropPopup implements ChopScene.Canvas {
                 if (!revealed && t >= DropPopupScene.G_POPPED) {
                     revealed = true;
                     ButcherAudio.onPopupChime(p.intensity >= 0.9f ? 5 : 4, 349.23f, gain);
+                    ButcherAudio.onWinBells(gain * 0.8f);
+                }
+            }
+            case CLOVER -> {
+                if (!first && t >= DropPopupScene.C_LEAF) {
+                    first = true;
+                    ButcherAudio.onPopupLeaves(p.seed, gain);
+                }
+                if (!second && t >= DropPopupScene.C_BURST) {
+                    second = true;
+                    ButcherAudio.onPopupSparkle(p.seed, gain);
+                }
+                if (!revealed && t >= DropPopupScene.C_POPPED) {
+                    revealed = true;
+                    ButcherAudio.onPopupChime(4, 392f, gain);
+                    ButcherAudio.onWinBells(gain * 0.8f);
                 }
             }
             case CROP -> {
@@ -222,6 +303,7 @@ public final class DropPopup implements ChopScene.Canvas {
                     // Two notes for an Uncommon, five for Pray to RNGesus, each tier a step up.
                     int notes = 2 + Math.round(3 * p.intensity);
                     ButcherAudio.onPopupChime(notes, 261.63f * (float) Math.pow(2, Math.round(4 * p.intensity) / 12.0), gain);
+                    ButcherAudio.onWinBells(gain * 0.8f);
                 }
             }
         }

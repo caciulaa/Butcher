@@ -135,6 +135,22 @@ public class ButcherClient implements ClientModInitializer {
         com.butcher.render.CutsceneHud.show(screen);
     }
 
+    /** The kill waiting for its drop that {@code verdict} belongs to: the one playing, if it waits and its creature can have dropped it. */
+    private static com.butcher.gui.ChopScreen pendingChop(com.butcher.anim.ChopTimeline.Verdict verdict) {
+        if (!chopActive()) return null;
+        com.butcher.gui.ChopScreen s = currentChop;
+        return s.pending() && !s.isTest() && s.canGive(verdict) ? s : null;
+    }
+
+    /**
+     * A drop whose chat line came before its kill's nametag read 0 (it can: 28 ms, and 0 ms on 2026-12-02): {creature, when}
+     * - null for the Dye, whose creature can be any. That kill is the drop's own and has had its Chopping Block; a kill
+     * that matches it within {@link #DROP_BEAT_KILL_MS} is not opened or counted again. In 0.4.13-0.4.23 it opened a second
+     * Chopping Block beside the first, as a bust, and before that it was counted as a bust kill of its own.
+     */
+    private static Object[] dropBeatKill;
+    private static final long DROP_BEAT_KILL_MS = 1_500;
+
     /**
      * Diana kills of ours that got no screen (busts off, the creature switched off, another cutscene playing):
      * {creature, when}. Their drop line claims them; one that never comes is counted as a bust (tick).
@@ -169,6 +185,8 @@ public class ButcherClient implements ClientModInitializer {
             case MANTICORE -> config.dianaManticore;
             case KING_MINOS -> config.dianaKingMinos;
             case CHAMPION -> config.dianaChampion;
+            // Their kills never play - only their own drops do, and one switch covers the seven.
+            case MINOS_HUNTER, SIAMESE_LYNX, STRANDED_NYMPH, CRETAN_BULL, HARPY, GAIA_CONSTRUCT, MINOTAUR -> config.dianaCommon;
         };
     }
 
@@ -244,8 +262,6 @@ public class ButcherClient implements ClientModInitializer {
             decisions, new com.butcher.detect.LavaWatcher.Listener() {
         @Override
         public void kill(com.butcher.anim.EruptionTimeline.Creature creature, String why) {
-            // Remembered even when it is switched off, so its drop is never taken for an earlier creature's.
-            lastLavaKill = creature;
             lavaKillScreen = null;
             if (!lavaCreatureOn(creature)) {
                 decisions.note("§8Lava: " + creature.title + " is turned off in the menu");
@@ -253,6 +269,13 @@ public class ButcherClient implements ClientModInitializer {
             }
             if (bustsOff("lava", "Lava: " + creature.title)) return;
             if (isAnimationPlaying()) {
+                // A double: a second of ours died while Eruption plays - it plays beside it (the user, 2026-11-13).
+                if (eruptionActive() && currentEruption.acceptsSecond()) {
+                    lavaKillScreen = openEruptionBeside(creature, null, false);
+                    decisions.note(lavaKillScreen != null ? "§aLava: " + creature.title + " - a double, opened beside the one playing"
+                            : "§8Lava: " + creature.title + " - not opened beside the one playing (too many at once)");
+                    return;
+                }
                 decisions.note("§8Lava: not opened for the kill - a cutscene is already playing (a win still plays when its drop comes)");
                 return;
             }
@@ -261,19 +284,21 @@ public class ButcherClient implements ClientModInitializer {
         }
 
         @Override
-        public void resolve(com.butcher.anim.EruptionTimeline.Drop drop, String line) {
+        public void resolve(com.butcher.anim.EruptionTimeline.Creature creature, com.butcher.anim.EruptionTimeline.Drop drop, String line) {
             if (drop.win() && underFloor(drop.id)) drop = com.butcher.anim.EruptionTimeline.Drop.BUST;
-            boolean screen = currentEruption != null && currentEruption.isActive() && currentEruption.pending() && !currentEruption.isTest();
-            if (screen && currentEruption.resolve(drop)) {
+            // The pending screen of this creature's kill (of a double's two, the oldest of its kind).
+            com.butcher.gui.EruptionScreen pend = pendingEruption(drop, creature);
+            boolean screen = pend != null;
+            if (screen && pend.resolve(drop)) {
                 decisions.note("§aLava: the kill's drop is " + (drop.win() ? drop.title : "nothing the animation plays - bust"));
                 return;
             }
-            if (drop.win() && lastLavaKill != null) {
+            if (drop.win()) {
                 // Its kill never opened (something else was playing, it was skipped, or the line came too late for
                 // the screen): the win plays now.
-                killKnown(lastLavaKill, drop, line);
-            } else if (!drop.win() && !screen && lastLavaKill != null && !killCounted(lavaKillScreen)) {
-                countUnplayed("lava", null, "Lava: " + lastLavaKill.title + "'s bust");
+                killKnown(creature, drop, line);
+            } else if (!screen && !killCounted(lavaKillScreen)) {
+                countUnplayed("lava", null, "Lava: " + creature.title + "'s bust");
             }
             lavaKillScreen = null;
         }
@@ -285,16 +310,18 @@ public class ButcherClient implements ClientModInitializer {
                 countUnplayed("lava", dr.win() ? dr.title : null, "Lava: " + creature.title + " (turned off in the menu)");
                 return;
             }
-            if (currentEruption != null && currentEruption.isActive() && currentEruption.pending() && !currentEruption.isTest()
-                    && currentEruption.creature() == creature && currentEruption.resolve(dr)) {
-                return;
-            }
+            com.butcher.gui.EruptionScreen pend = pendingEruption(dr, creature);
+            if (pend != null && pend.resolve(dr)) return;
             if (!dr.win() && bustStyle("lava") == 2) {
                 countUnplayed("lava", null, "Lava: " + creature.title + "'s bust (busts are off)");
                 return;
             }
             Runnable open = () -> openEruption(creature, dr, false);
             String what = "Lava: " + (dr.win() ? dr.title : creature.title + "'s bust");
+            if (eruptionActive() && currentEruption.acceptsSecond()) {
+                // A double: beside the one playing, not after it.
+                if (openEruptionBeside(creature, dr, false) != null) return;
+            }
             if (isAnimationPlaying()) {
                 if (!makeRoom(dr.win(), what)) waitForTurn(open, dr.win(), what, () -> countUnplayed("lava", null, what));
                 else open.run();
@@ -304,8 +331,6 @@ public class ButcherClient implements ClientModInitializer {
         }
     });
 
-    /** The last lava creature of ours that died, opened or not: whose a late win is. */
-    private static com.butcher.anim.EruptionTimeline.Creature lastLavaKill;
 
     private static boolean lavaCreatureOn(com.butcher.anim.EruptionTimeline.Creature c) {
         if (config == null) return true;
@@ -317,6 +342,27 @@ public class ButcherClient implements ClientModInitializer {
             case PLHLEGBLAST -> true;
         };
     }
+
+
+    /** Floor VII's rare chest drops: Necron's Chest, once one of them reaches the inventory from a chest. */
+    private static final com.butcher.detect.DungeonChestWatcher dungeonWatcher = new com.butcher.detect.DungeonChestWatcher(decisions, (drop, why) -> {
+        if (underFloor(drop.priceId)) {
+            countUnplayed("dungeon", drop.title, "Necron: the " + drop.title + " (under your floor)");
+            return;
+        }
+        Runnable open = () -> {
+            // Master Mode's chest has Master Mode's dragons behind it.
+            com.butcher.render.NecronScene.master = com.butcher.detect.DungeonChestWatcher.master();
+            openSlayer(com.butcher.anim.SlayerTimeline.Boss.NECRON, drop, false);
+        };
+        String what = "Necron: the " + drop.title;
+        if (isAnimationPlaying()) {
+            if (!makeRoom(true, what)) waitForTurn(open, true, what);
+            else open.run();
+            return;
+        }
+        open.run();
+    });
 
     /** The player's own tier IV Voidgloom Seraph: its kill opens the Seraph's Glyph, its drop line fills it in. */
     private static final com.butcher.detect.SeraphWatcher seraphWatcher = new com.butcher.detect.SeraphWatcher(
@@ -439,7 +485,10 @@ public class ButcherClient implements ClientModInitializer {
         }
     }, slayerQuest);
 
-    /** The player's own Revenant Horror and Tarantula Broodfather: a tier V kill opens The Grave / The Cocoon. */
+    /**
+     * The player's own Revenant Horror, Tarantula Broodfather and Sven Packmaster: a tier V kill opens The Grave, The
+     * Cocoon or The Hunt (the Sven's tier V is the Packmaster Soul; its tier IV plays a win once it drops).
+     */
     private static final com.butcher.detect.RevTaraWatcher revTaraWatcher = new com.butcher.detect.RevTaraWatcher(
             decisions, new com.butcher.detect.RevTaraWatcher.Listener() {
         @Override
@@ -499,6 +548,23 @@ public class ButcherClient implements ClientModInitializer {
 
     private static boolean nucleusActive() {
         return currentNucleus != null && currentNucleus.isActive();
+    }
+
+    /** "The Egg", the Ender Dragon's cutscene, while it plays. Tests only so far: there is no detection yet. */
+    private static com.butcher.gui.EggScreen currentEgg;
+
+    private static boolean eggActive() {
+        return currentEgg != null && currentEgg.isActive();
+    }
+
+    /** Opens the Egg in the HUD (CutsceneHud). {@code eyes}: the Summoning Eyes placed, for the odds it shows. */
+    public static void openEgg(com.butcher.anim.EggTimeline.Drop drop, com.butcher.anim.EggTimeline.Dragon dragon, int eyes, boolean test) {
+        if (!mayOpen("dragon", test)) return;
+        // One at a time: the scene keeps the drop's skin in one place, and a second egg would take the first one's.
+        if (eggActive()) currentEgg.interrupt();
+        com.butcher.gui.EggScreen screen = new com.butcher.gui.EggScreen(drop, dragon, eyes, test);
+        currentEgg = screen;
+        com.butcher.render.CutsceneHud.show(screen);
     }
 
     /** A test run of the Vault: one of the user's real bundles of that tier, never counted. */
@@ -563,7 +629,7 @@ public class ButcherClient implements ClientModInitializer {
         open.run();
     }
 
-    /** Opens The Grave or The Cocoon in the HUD; {@code drop} null for a real kill whose drop is still to come. */
+    /** Opens The Grave, The Cocoon or The Hunt in the HUD; {@code drop} null for a real kill whose drop is still to come. */
     public static void openSlayer(com.butcher.anim.SlayerTimeline.Boss boss, com.butcher.anim.SlayerTimeline.Drop drop, boolean test) {
         if (!mayOpen(boss.key, test)) return;
         com.butcher.gui.SlayerScreen screen = new com.butcher.gui.SlayerScreen(boss, drop, test);
@@ -576,6 +642,15 @@ public class ButcherClient implements ClientModInitializer {
             decisions, new com.butcher.detect.DianaWatcher.Listener() {
         @Override
         public void kill(com.butcher.anim.ChopTimeline.Creature creature) {
+            Object[] beat = dropBeatKill;
+            if (beat != null && System.currentTimeMillis() - (long) beat[1] <= DROP_BEAT_KILL_MS && (beat[0] == null || beat[0] == creature)) {
+                dropBeatKill = null;
+                decisions.note("§7Diana: this kill's drop came first and has had its Chopping Block - not opened or counted again");
+                return;
+            }
+            // A common creature's kill plays only on "Busts and drops"; on "Only drops" it is not followed at all.
+            if (com.butcher.anim.ChopTimeline.common(creature)
+                    && !(config != null && config.dianaCommon && config.dianaCommonBusts)) return;
             if (bustsOff("diana", "Diana: the kill")) {
                 unopenedDiana.add(new Object[]{creature, System.currentTimeMillis()});
                 return;
@@ -591,9 +666,23 @@ public class ButcherClient implements ClientModInitializer {
 
         @Override
         public void drop(com.butcher.anim.ChopTimeline.Verdict verdict0, String line) {
+            // A common creature's drop under the floor plays nothing: its kills never play, so there is no bust to
+            // turn it into (a Shelmet under the floor would have played a Sphinx's bust). Counted all the same.
+            // (On "Busts and drops" its kill's screen may be waiting for this line: then it resolves as a bust, below.)
+            if (com.butcher.anim.ChopTimeline.common(verdict0) && underFloor(com.butcher.render.DianaItems.id(verdict0))
+                    && !(currentChop != null && currentChop.pending() && !currentChop.isTest())) {
+                decisions.note("§8Diana: " + com.butcher.render.DianaItems.name(verdict0) + " is under your floor - not played");
+                com.butcher.anim.ChopTimeline.Creature from = com.butcher.anim.ChopTimeline.Creature.of(verdict0, 0);
+                // Its kill, if one is waiting unshown, is this drop's - not a bust to count later.
+                unopenedDiana.removeIf(k -> k[0] == from);
+                ButcherStats.get().onDiana(from.name(), com.butcher.render.DianaItems.name(verdict0));
+                return;
+            }
             com.butcher.anim.ChopTimeline.Verdict verdict = verdict0.win() && underFloor(com.butcher.render.DianaItems.id(verdict0))
                     ? com.butcher.anim.ChopTimeline.Verdict.BUST : verdict0;
-            if (currentChop != null && currentChop.pending() && !currentChop.isTest() && currentChop.resolve(verdict)) {
+            // Of a double's two kills, the oldest still waiting whose creature can have dropped it.
+            com.butcher.gui.ChopScreen pend = pendingChop(verdict);
+            if (pend != null && pend.resolve(verdict)) {
                 decisions.note("§aDiana: the kill's drop is " + com.butcher.render.DianaItems.name(verdict));
                 return;
             }
@@ -618,6 +707,11 @@ public class ButcherClient implements ClientModInitializer {
                     : verdict == com.butcher.anim.ChopTimeline.Verdict.DYE ? null : com.butcher.anim.ChopTimeline.Creature.of(verdict, 0);
             Runnable open = () -> openChop(verdict, head, false);
             String what = "Diana: " + com.butcher.render.DianaItems.name(verdict);
+            // No kill of ours had died yet: its nametag may read 0 a moment from now. That kill is this drop's.
+            if (killed == null && verdict0.win()) {
+                dropBeatKill = new Object[]{verdict0 == com.butcher.anim.ChopTimeline.Verdict.DYE ? null
+                        : com.butcher.anim.ChopTimeline.Creature.of(verdict0, 0), System.currentTimeMillis()};
+            }
             if (isAnimationPlaying()) {
                 if (!makeRoom(verdict.win(), what)) waitForTurn(open, verdict.win(), what);
                 else open.run();
@@ -644,10 +738,9 @@ public class ButcherClient implements ClientModInitializer {
     // somehow unreadable.
     private static final int DEFAULT_HIDE_HP = 3;
 
-    // The Scatha pet only exists in these three rarities - there is no common
-    // or uncommon Scatha pet (confirmed against the SkyBlock wiki's drop
-    // table: RARE 0.24%, EPIC 0.12%, LEGENDARY 0.04%).
-    private static final String[] RARITIES = {"rare", "epic", "legendary"};
+    // Since SkyBlock 0.28 (the Pet Luck revamp, 2026-12-08) the Scatha drops its pet only at COMMON, 0.75%. Before
+    // that it dropped RARE 0.24%, EPIC 0.12% and LEGENDARY 0.04%; those pets still exist, so the test keeps them.
+    private static final String[] RARITIES = {"common", "rare", "epic", "legendary"};
 
     // The cutscene's cavern art, drawn by CaveArt rather than shipped as PNGs.
     public static final String TEX_CAVE = "cave_backdrop";
@@ -702,6 +795,26 @@ public class ButcherClient implements ClientModInitializer {
         ButcherStats.get().ledger();
         ButcherStats.dianaShareAt = dianaWatcher::lastShareAt;
         ButcherStats.stamped = com.butcher.render.StampPopup::queue;
+        // Water fishing: the Wiki Tiki's totem and the Titanoboa's rifle (SkyMaxx, by Rachie, merged with permission).
+        // Its kills give way to one of ours already playing, as they did to each other.
+        // Its own setup failing (an unreadable file, no audio device) leaves it off - never the whole mod unstarted.
+        try {
+            com.butcher.skymaxx.SkyMaxx.init(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
+                    .resolve("butcher").resolve("skymaxx").toFile());
+        } catch (Throwable t) {
+            LOGGER.error("Water fishing (SkyMaxx) could not start; it stays off", t);
+        }
+        com.butcher.skymaxx.SkyMaxx.butcherBusy = ButcherClient::ownCutscenePlaying;
+        // Its stats are its own file; the Ledger reads them in (silently the first time) and stamps on every save.
+        if (com.butcher.skymaxx.SkyMaxx.stats != null) {
+            ButcherStats.extraFacts = com.butcher.skymaxx.SkyMaxx::facts;
+            try {
+                ButcherStats.get().waterChanged();
+            } catch (RuntimeException e) {
+                LOGGER.warn("The Ledger could not read water fishing's stats", e);
+            }
+            com.butcher.skymaxx.config.TikiStats.onSaved = () -> Safety.run("ledger", () -> ButcherStats.get().waterChanged());
+        }
         skipKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(new net.minecraft.client.KeyMapping(
                 "key.butcher.skip", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE,
                 net.minecraft.client.KeyMapping.Category.register(net.minecraft.resources.Identifier.fromNamespaceAndPath(MOD_ID, "main"))));
@@ -712,6 +825,11 @@ public class ButcherClient implements ClientModInitializer {
         // each is drawn and uploaded the first time it is actually blitted.
         TextureBank.register(ScathaSkins.PLACEHOLDER_BODY, ScathaArt::placeholderBody);
         TextureBank.register(ScathaSkins.PLACEHOLDER_HEAD, ScathaArt::placeholderHead);
+        TextureBank.register(com.butcher.render.art.ChristmasArt.TEX_SANTA_HAT, com.butcher.render.art.ChristmasArt::santaHat);
+        TextureBank.register(com.butcher.render.art.ChristmasArt.TEX_CANDY, com.butcher.render.art.ChristmasArt::candyCane);
+        TextureBank.register(com.butcher.render.art.ChristmasArt.TEX_COAL, com.butcher.render.art.ChristmasArt::coal);
+        TextureBank.register(com.butcher.render.art.ChristmasArt.TEX_SNOW, com.butcher.render.art.ChristmasArt::snow);
+        TextureBank.register(com.butcher.render.art.ChristmasArt.TEX_BULB, com.butcher.render.art.ChristmasArt::bulbSheet);
 
         // Props for the cutscene, all drawn in Java for the same reason as the skins.
         // The crystals share one greyscale facet sheet and get their colour from the
@@ -741,6 +859,11 @@ public class ButcherClient implements ClientModInitializer {
         TextureBank.register(PropArt.TEX_GEM_GLOW, PropArt::gemGlow);
         TextureBank.register(PropArt.TEX_CLEAVER, PropArt::cleaver);
         TextureBank.register(PropArt.TEX_STONE, PropArt::stone);
+        TextureBank.register(com.butcher.render.art.ChestArt.TEX_BEDROCK_CHEST, com.butcher.render.art.ChestArt::bedrockChest);
+        // Master Mode's dragons: the game's own dragon (a pack's too), paled to take their colours.
+        TextureBank.register(com.butcher.render.art.NecronArt.TEX_SHAFT, com.butcher.render.art.NecronArt::shaft);
+        TextureBank.register(com.butcher.render.art.NecronArt.TEX_DRAGON_PALE,
+                () -> com.butcher.render.art.NecronArt.pale(readGameTexture("textures/entity/enderdragon/dragon.png")));
 
         // The Thaw. One ice sheet per crack pattern per stage - drawn lazily like everything
         // else here, so the twenty-four of them cost nothing until a corpse is opened.
@@ -767,6 +890,7 @@ public class ButcherClient implements ClientModInitializer {
         TextureBank.register(com.butcher.render.art.ChopArt.TEX_WING, com.butcher.render.art.ChopArt::wing);
         TextureBank.register(com.butcher.render.art.ChopArt.TEX_PIXDROP, com.butcher.render.art.ChopArt::pixDrop);
         TextureBank.register(com.butcher.render.art.ChopArt.TEX_PIXSPLAT, com.butcher.render.art.ChopArt::pixSplat);
+        TextureBank.register(com.butcher.render.art.ChopArt.TEX_PAGE, com.butcher.render.art.ChopArt::page);
         // The glint, from the game's own texture, read here at runtime - never bundled.
         TextureBank.register(com.butcher.render.art.ChopArt.TEX_GLINT, () -> {
             try (java.io.InputStream in = Minecraft.getInstance().getResourceManager()
@@ -839,6 +963,8 @@ public class ButcherClient implements ClientModInitializer {
             // island it cannot read runs them all, as before.
             if (live) com.butcher.detect.Location.tick();
             com.butcher.detect.DecisionLog.verbose = config.recordDrops;
+            // Not on Hypixel (or out of the world): nothing followed, so no Scatha keeps the game's sounds held back.
+            if (!live) wormTracker.reset();
             if (config.animationMode != AnimationMode.NONE && live
                     && !com.butcher.detect.Location.maybeIn(com.butcher.detect.Location.CRYSTAL_HOLLOWS)) {
                 // Off the Hollows: nothing to follow, and a fresh inventory baseline when we come back.
@@ -868,17 +994,21 @@ public class ButcherClient implements ClientModInitializer {
             Safety.run("nucleus", nucleusWatcher::tick);
 
             // Off their island a watcher is ticked with no player: it forgets what it followed and scans nothing.
+            // The seven common creatures' kills are followed only on the menu's "Busts and drops".
+            dianaWatcher.common = config.dianaCommon && config.dianaCommonBusts;
             if (live && config.dianaAnimation) Safety.run("diana", () -> dianaWatcher.tick(
                     island(com.butcher.detect.Location.HUB) ? client.player : null, config.dianaHidePct));
             if (live && config.fishingAnnounce) Safety.run("shark", () -> sharkWatcher.tick(client.player));
             if (live && config.blazeAnimation) Safety.run("blaze", () -> hellionWatcher.tick(
                     island(com.butcher.detect.Location.CRIMSON_ISLE) ? client.player : null, config.blazeHidePct));
-            if (live && (config.revAnimation || config.taraAnimation)) Safety.run("revenant", () -> {
+            if (live && (config.revAnimation || config.taraAnimation || config.svenAnimation)) Safety.run("revenant", () -> {
                 revTaraWatcher.revenant = config.revAnimation;
                 revTaraWatcher.tarantula = config.taraAnimation;
+                revTaraWatcher.sven = config.svenAnimation;
+                // Sven is fought in the Hub's Ruins and Castle and The Park's Howling Cave.
                 boolean there = island(com.butcher.detect.Location.HUB) || island(com.butcher.detect.Location.SPIDERS_DEN)
-                        || island(com.butcher.detect.Location.CRIMSON_ISLE);
-                revTaraWatcher.tick(there ? client.player : null, Math.max(config.revHidePct, config.taraHidePct));
+                        || island(com.butcher.detect.Location.CRIMSON_ISLE) || island(com.butcher.detect.Location.THE_PARK);
+                revTaraWatcher.tick(there ? client.player : null, Math.max(config.svenHidePct, Math.max(config.revHidePct, config.taraHidePct)));
             });
             if (live && seraphOn()) Safety.run("seraph", () -> seraphWatcher.tick(
                     island(com.butcher.detect.Location.THE_END) ? client.player : null, config.seraphHidePct));
@@ -887,8 +1017,12 @@ public class ButcherClient implements ClientModInitializer {
                 lavaWatcher.self = client.player == null ? null : client.player.getGameProfile().name();
                 lavaWatcher.tick(island(com.butcher.detect.Location.CRIMSON_ISLE) ? client.player : null, config.lavaHidePct);
             });
+            // Necron's Chest: a reward chest's screen and the inventory, wherever they are (the boss room, Croesus).
+            if (live && config.dungeonAnimation) Safety.run("dungeon", () -> dungeonWatcher.tick(client));
             // The Automaton's and the Summoning Eye's pop-ups, and the Garden.
             Popups.tick(client, live);
+            // Water fishing (SkyMaxx): its clocks run in the render loop, its detectors here.
+            Safety.run("water", () -> com.butcher.skymaxx.SkyMaxx.tick(client, live && Safety.on("water")));
             // Slayer bosses' nametags, recorded for detection to be written against (no animation yet).
             if (client.player != null && config.recordDrops) com.butcher.detect.SlayerRecorder.tick(client.player);
             if (client.player != null) {
@@ -906,6 +1040,7 @@ public class ButcherClient implements ClientModInitializer {
             }
             // Out of the world (disconnected, or back at the title screen): nothing waiting from the old
             // server may play or pour its chat into the next one.
+            if (client.player == null) com.butcher.audio.SoundHold.clear();
             if (client.player == null && (!ChatHold.isEmpty() || !waiting.isEmpty() || !thawQueue.isEmpty())) {
                 ChatHold.clear();
                 waiting.clear();
@@ -925,6 +1060,13 @@ public class ButcherClient implements ClientModInitializer {
                 PendingThaw next = thawQueue.poll();
                 openThaw(client, next.haul(), next.streakBefore());
             }
+            // Last, after anything this tick could have opened: a sound held from the tick of a kill is dropped
+            // once the silence is on, and what was already playing fades and stops (SkyMaxx's way).
+            com.butcher.audio.SoundHold.tick(gameShouldBeSilent());
+            com.butcher.audio.GameMute.set(gameShouldBeSilent() && !gameQuieterInstead());
+            // A chat that was already open when a cutscene or the pre-kill hide began would draw the drop's line
+            // over it: it is shut (what was typed comes back the next time it opens).
+            if (chatShut() && client.gui.screen() instanceof ChatScreen) client.gui.setScreen(null);
         });
 
         // Chat still gets hidden while an animation is playing (that's the
@@ -946,6 +1088,7 @@ public class ButcherClient implements ClientModInitializer {
             // options, clickable, instead of failing with an unhelpful "incomplete command".
             LiteralArgumentBuilder<FabricClientCommandSource> petNode = ClientCommands.literal("pet")
                     .executes(ctx -> options(ctx, "test scatha pet",
+                            "common", "a common pet (the only one that drops since 0.28)",
                             "rare", "a rare pet", "epic", "an epic pet", "legendary", "a legendary pet"));
             for (String rarity : RARITIES) {
                 petNode.then(ClientCommands.literal(rarity).executes(ctx -> {
@@ -1032,20 +1175,53 @@ public class ButcherClient implements ClientModInitializer {
                             "bust", "nothing inside",
                             "relic", "Minos Relic (moonstone)",
                             "brainfood", "Brain Food (wisteria)",
+                            "looting", "Looting VII (Egyptian blue)",
                             "chimera", "Chimera I (thulian pink)",
                             "dye", "Mythological Dye (olive)",
                             "stinger", "Fateful Stinger (viridian)",
                             "manticore", "Manti-core (viridian)",
                             "crown", "Crown of Greed (carmine)",
                             "wool", "Shimmering Wool (carmine)",
+                            "hilt", "Hilt of Revelations (Minos Hunter)",
+                            "plushie", "Crochet Tiger Plushie (Siamese Lynxes)",
+                            "souvenir", "Washed-up Souvenir (Stranded Nymph)",
+                            "urn", "Cretan Urn (Cretan Bull)",
+                            "remedies", "Antique Remedies (Harpy)",
+                            "shelmet", "Dwarf Turtle Shelmet (Gaia Construct)",
+                            "stick", "Daedalus Stick (Minotaur)",
+                            "looting", "Looting VII (the Sphinx's book)",
+                            "mob <name>", "any of the twelve creatures' own animation, with no drop",
                             "unknown", "the neutral ending, when a drop cannot be identified"));
+            // Each creature's own animation on the block, ending in a bust: /butcher test diana mob harpy
+            String[] mobWords = new String[com.butcher.anim.ChopTimeline.Creature.values().length * 2];
+            for (com.butcher.anim.ChopTimeline.Creature k : com.butcher.anim.ChopTimeline.Creature.values()) {
+                mobWords[k.ordinal() * 2] = k.name().toLowerCase(java.util.Locale.ROOT);
+                mobWords[k.ordinal() * 2 + 1] = k.title() + ", with no drop";
+            }
+            LiteralArgumentBuilder<FabricClientCommandSource> mobNode = ClientCommands.literal("mob")
+                    .executes(ctx -> options(ctx, "test diana mob", mobWords));
+            for (com.butcher.anim.ChopTimeline.Creature k : com.butcher.anim.ChopTimeline.Creature.values()) {
+                mobNode.then(ClientCommands.literal(k.name().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
+                    openChop(com.butcher.anim.ChopTimeline.Verdict.BUST, k, true);
+                    return 1;
+                }));
+            }
+            dianaNode.then(mobNode);
             for (com.butcher.anim.ChopTimeline.Verdict v : com.butcher.anim.ChopTimeline.Verdict.values()) {
                 String word = switch (v) {
                     case BRAIN_FOOD -> "brainfood";
+                    case LOOTING_VII -> "looting";
                     case FATEFUL_STINGER -> "stinger";
                     case MANTI_CORE -> "manticore";
                     case CROWN_OF_GREED -> "crown";
                     case SHIMMERING_WOOL -> "wool";
+                    case HILT_OF_REVELATIONS -> "hilt";
+                    case CROCHET_TIGER_PLUSHIE -> "plushie";
+                    case WASHED_UP_SOUVENIR -> "souvenir";
+                    case CRETAN_URN -> "urn";
+                    case ANTIQUE_REMEDIES -> "remedies";
+                    case DWARF_TURTLE_SHELMET -> "shelmet";
+                    case DAEDALUS_STICK -> "stick";
                     default -> v.name().toLowerCase(java.util.Locale.ROOT);
                 };
                 dianaNode.then(ClientCommands.literal(word).executes(ctx -> {
@@ -1114,18 +1290,35 @@ public class ButcherClient implements ClientModInitializer {
             }
             LiteralArgumentBuilder<FabricClientCommandSource> slayerNode = ClientCommands.literal("slayer")
                     .executes(ctx -> options(ctx, "test slayer",
+                            "revenant", "The Grave - the Revenant Horror",
+                            "tarantula", "The Cocoon - the Tarantula Broodfather",
+                            "sven", "The Hunt - the Sven Packmaster",
                             "blaze", "Hellion - the Inferno Demonlord",
                             "enderman", "The Seraph's Glyph - the Voidgloom Seraph"))
+                    .then(slayerTestNode("revenant", "test slayer revenant", com.butcher.anim.SlayerTimeline.Boss.REVENANT))
+                    .then(slayerTestNode("tarantula", "test slayer tarantula", com.butcher.anim.SlayerTimeline.Boss.TARANTULA))
+                    .then(slayerTestNode("sven", "test slayer sven", com.butcher.anim.SlayerTimeline.Boss.SVEN))
                     .then(blazeNode)
                     .then(endermanNode);
 
+            // Necron's Chest and the two fishing pop-ups: each word plays what the menu's Try it plays.
+            java.util.List<String> fishing = new java.util.ArrayList<>();
+            for (com.butcher.detect.FishingPopupDrops.Drop d : com.butcher.detect.FishingPopupDrops.Drop.values()) {
+                java.util.Collections.addAll(fishing, d.name().toLowerCase(java.util.Locale.ROOT), d.name(), d.title + " (" + d.creature + ")");
+            }
+
             LiteralArgumentBuilder<FabricClientCommandSource> sharkNode = ClientCommands.literal("shark")
                     .executes(ctx -> options(ctx, "test shark",
-                            "megalodon", "an epic Megalodon pet",
+                            "megalodon", "a common Megalodon pet (what drops since 0.28)",
+                            "epic", "an epic Megalodon pet",
                             "legendary", "a legendary Megalodon pet",
                             "tooth", "a Great White Shark Tooth",
                             "bust", "a Great White Shark that dropped neither"))
                     .then(ClientCommands.literal("megalodon").executes(ctx -> {
+                        com.butcher.render.FinPopup.show(com.butcher.detect.SharkDrops.Drop.MEGALODON_COMMON);
+                        return 1;
+                    }))
+                    .then(ClientCommands.literal("epic").executes(ctx -> {
                         com.butcher.render.FinPopup.show(com.butcher.detect.SharkDrops.Drop.MEGALODON_EPIC);
                         return 1;
                     }))
@@ -1160,6 +1353,10 @@ public class ButcherClient implements ClientModInitializer {
                         Minecraft.getInstance().execute(() -> Popups.testAutomaton(null));
                         return 1;
                     });
+            automatonNode.then(ClientCommands.literal("several").executes(ctx -> {
+                Minecraft.getInstance().execute(() -> Popups.testAutomaton("SEVERAL"));
+                return 1;
+            }));
             for (com.butcher.detect.AutomatonDrops.Part part : com.butcher.detect.AutomatonDrops.PARTS) {
                 automatonNode.then(ClientCommands.literal(part.id().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
                     Minecraft.getInstance().execute(() -> Popups.testAutomaton(part.id()));
@@ -1238,9 +1435,43 @@ public class ButcherClient implements ClientModInitializer {
                 }
                 lavaNode.then(dropNode);
             }
+            lavaNode.then(ClientCommands.literal("double").executes(ctx -> {
+                Minecraft.getInstance().execute(ButcherClient::tryEruptionDouble);
+                return 1;
+            }));
 
             // The developer commands (test, debug) exist only where Dev allows them - for everyone else
             // they are not there at all, not even in tab completion. Players use the menu's "Try it".
+            // /butcher test dragon <drop> [dragon]: the Egg. The dragon defaults to one that can give the drop.
+            LiteralArgumentBuilder<FabricClientCommandSource> dragonNode = ClientCommands.literal("dragon")
+                    .executes(ctx -> options(ctx, "test dragon", "bust", "no rare drop", "claw", "Dragon Claw", "aotd", "Aspect of the Dragons",
+                            "horn", "Dragon Horn", "armor", "an armour piece", "epic", "Epic Ender Dragon pet",
+                            "legendary", "Legendary Ender Dragon pet", "dye", "Pearlescent Dye"));
+            for (com.butcher.anim.EggTimeline.Drop d : com.butcher.anim.EggTimeline.Drop.values()) {
+                String word = switch (d) {
+                    case DRAGON_CLAW -> "claw";
+                    case ASPECT_OF_THE_DRAGONS -> "aotd";
+                    case DRAGON_HORN -> "horn";
+                    case DRAGON_ARMOR -> "armor";
+                    case PET_EPIC -> "epic";
+                    case PET_LEGENDARY -> "legendary";
+                    case PEARLESCENT_DYE -> "dye";
+                    default -> d.name().toLowerCase(java.util.Locale.ROOT);
+                };
+                com.butcher.anim.EggTimeline.Dragon usual = d == com.butcher.anim.EggTimeline.Drop.ASPECT_OF_THE_DRAGONS
+                        ? com.butcher.anim.EggTimeline.Dragon.STRONG : com.butcher.anim.EggTimeline.Dragon.SUPERIOR;
+                LiteralArgumentBuilder<FabricClientCommandSource> dropNode = ClientCommands.literal(word).executes(ctx -> {
+                    Minecraft.getInstance().execute(() -> openEgg(d, usual, 8, true));
+                    return 1;
+                });
+                for (com.butcher.anim.EggTimeline.Dragon dr : com.butcher.anim.EggTimeline.Dragon.values()) {
+                    dropNode.then(ClientCommands.literal(dr.name().toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
+                        Minecraft.getInstance().execute(() -> openEgg(d, dr, 8, true));
+                        return 1;
+                    }));
+                }
+                dragonNode.then(dropNode);
+            }
             LiteralArgumentBuilder<FabricClientCommandSource> testNode = ClientCommands.literal("test")
                     .requires(src -> Dev.allowed())
                     .executes(ctx -> options(ctx, "test",
@@ -1253,7 +1484,11 @@ public class ButcherClient implements ClientModInitializer {
                             "eye", "the Summoning Eye's pop-up (or eye awakened)",
                             "garden", "the Garden: Crop Fever, its drops, a visitor's gift",
                             "slayer", "the slayer bosses",
+                            "necron", "Necron's Chest, Floor VII",
                             "lava", "Eruption, lava fishing",
+                            "tiki", "the Wiki Tiki's totem (water fishing)",
+                            "boa", "the Titanoboa's rifle (water fishing)",
+                            "fishing", "the Lucky Clover Core pop-up",
                             "nucleus", "the Vault: plain, win, alloy, jadedye or quickclaw",
                             "ledger", "the Ledger: pop-ups, stamps, the book",
                             "chat", "Butcher's chat lines, badge and text tag side by side"))
@@ -1266,7 +1501,12 @@ public class ButcherClient implements ClientModInitializer {
                     .then(eyeNode)
                     .then(gardenNode)
                     .then(slayerNode)
+                    .then(slayerTestNode("necron", "test necron", com.butcher.anim.SlayerTimeline.Boss.NECRON))
                     .then(lavaNode)
+                    .then(waterNode("tiki"))
+                    .then(waterNode("boa"))
+                    .then(dragonNode)
+                    .then(tryNode("fishing", "test fishing", "fishing_pops", fishing.toArray(new String[0])))
                     .then(ClientCommands.literal("nucleus")
                             .executes(ctx -> {
                                 openNucleus(com.butcher.anim.NucleusTimeline.Tier.PLAIN, true);
@@ -1359,6 +1599,7 @@ public class ButcherClient implements ClientModInitializer {
                                 ctx.getSource().sendFeedback(Component.literal("  " + line));
                             }
                         }
+                        for (String line : com.butcher.skymaxx.SkyMaxx.dropLog()) ctx.getSource().sendFeedback(Component.literal(line));
                         ctx.getSource().sendFeedback(Component.literal("§7  Switched off after errors: §f"
                                 + Safety.offReport() + "§7. Hooks: " + Safety.hookReport()
                                 + (Safety.onHypixel() ? "" : ". §eNot on Hypixel - nothing is detected here.")));
@@ -1384,7 +1625,10 @@ public class ButcherClient implements ClientModInitializer {
                     }))
                     // The Ledger checks itself against the stats again: anything the stats prove and the book lacks is
                     // stamped, quietly. It never takes a stamp away.
-                    .then(ClientCommands.literal("ledger").then(ClientCommands.literal("recheck").executes(ctx -> {
+                    .then(ClientCommands.literal("ledger")
+                            .executes(ctx -> options(ctx, "ledger",
+                                    "recheck", "stamps anything your stats prove that the Ledger is missing"))
+                            .then(ClientCommands.literal("recheck").executes(ctx -> {
                         int n = ButcherStats.get().recheck();
                         ctx.getSource().sendFeedback(tagged("§6§7The Ledger was checked against "
                                 + "your stats: " + (n == 0 ? "nothing was missing." : n + " stamp" + (n == 1 ? "" : "s")
@@ -1513,20 +1757,17 @@ public class ButcherClient implements ClientModInitializer {
     /**
      * A drop drawn from the real table, for {@code /butcher test scatha random}.
      *
-     * Weighted the way Hypixel's actually is, near enough: the pet rarities come
-     * straight off the wiki's drop table (0.24 / 0.12 / 0.04 percent) and everything
-     * else is the common case. Testing against a uniform pick would mean seeing a
-     * legendary every third run, which tells you nothing about how the cutscene reads
-     * when it is doing what it does 99.6% of the time.
+     * Weighted the way Hypixel's actually is, near enough: the pet is a common one, the only
+     * rarity that drops since SkyBlock 0.28 (0.75%), and everything else is the common case.
+     * Testing against a uniform pick would mean seeing a pet every other run, which tells you
+     * nothing about how the cutscene reads when it is doing what it does 99% of the time.
      *
      * Scaled up so a pet is worth waiting for but not unreachable - roughly one run in
      * forty rather than one in two thousand.
      */
     private static DropResult randomDrop() {
         int roll = (int) (Math.random() * 1000);
-        if (roll < 4) return DropResult.pet("legendary");
-        if (roll < 12) return DropResult.pet("epic");
-        if (roll < 25) return DropResult.pet("rare");
+        if (roll < 25) return DropResult.pet("common");
         if (roll < 300) return DropResult.blocked();
         return DropResult.gemstone();
     }
@@ -1539,8 +1780,10 @@ public class ButcherClient implements ClientModInitializer {
             case "blaze" -> config.blazeBusts;
             case "seraph" -> config.seraphBusts;
             case "lava" -> config.lavaBusts;
+            case "dragon" -> config.dragonBusts;
             case "revenant" -> config.revBusts;
             case "tarantula" -> config.taraBusts;
+            case "sven" -> config.svenBusts;
             case "nucleus" -> config.nucleusPlain;
             default -> 0;
         };
@@ -1557,6 +1800,7 @@ public class ButcherClient implements ClientModInitializer {
                 case "blaze" -> "Inferno Demonlord";
                 case "seraph" -> "Voidgloom Seraph";
                 case "lava" -> "Lava fishing";
+                case "sven" -> "Sven Packmaster";
                 default -> source;
             };
             Minecraft.getInstance().player.sendSystemMessage(tagged("§7That kill had no cutscene: " + name
@@ -1717,7 +1961,15 @@ public class ButcherClient implements ClientModInitializer {
     }
 
     /** The first time on Hypixel with the mod: one line on where the settings are and how to skip. */
+    /** Said once a session: the standalone SkyMaxx is installed, so Butcher's own copy of it stays off. */
+    private static boolean toldAboutSkyMaxx;
+
     private static void welcomeOnce(Minecraft client) {
+        if (!toldAboutSkyMaxx && client.player != null && com.butcher.skymaxx.SkyMaxx.standaloneInstalled()) {
+            toldAboutSkyMaxx = true;
+            client.player.sendSystemMessage(tagged("§7SkyMaxx is installed too. Butcher has it built in now, so its Wiki "
+                    + "Tiki and Titanoboa stay off in Butcher until you remove the SkyMaxx jar."));
+        }
         if (config == null || config.welcomed || client.player == null) return;
         config.welcomed = true;
         config.save();
@@ -1789,6 +2041,50 @@ public class ButcherClient implements ClientModInitializer {
     }
 
     /** The menu's "Try it": plays an outcome as /butcher test does (never counted), over whatever was playing. */
+    /**
+     * {@code /butcher test tiki|boa <outcome>}, and {@code ... double <first> <second> [seconds]}: two at once, the
+     * second killed that many seconds after the first (SkyMaxx's own previews).
+     */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> waterNode(String kind) {
+        boolean tiki = kind.equals("tiki");
+        java.util.List<String> tries = tiki ? com.butcher.skymaxx.SkyMaxx.TIKI_TRIES : com.butcher.skymaxx.SkyMaxx.BOA_TRIES;
+        LiteralArgumentBuilder<FabricClientCommandSource> node = ClientCommands.literal(kind);
+        for (String t : tries) {
+            if (t.equals("DOUBLE")) continue;
+            node.then(ClientCommands.literal(t.toLowerCase(java.util.Locale.ROOT)).executes(ctx -> {
+                boolean ok = tiki ? com.butcher.skymaxx.SkyMaxx.tryTiki(t) : com.butcher.skymaxx.SkyMaxx.tryBoa(t);
+                if (!ok) Safety.say("A Wiki Tiki or Titanoboa reveal is already on screen.");
+                return 1;
+            }));
+        }
+        LiteralArgumentBuilder<FabricClientCommandSource> pair = ClientCommands.literal("double");
+        for (String a : tries) {
+            if (a.equals("DOUBLE") || a.equals("RANDOM") || a.equals("SCARE")) continue;
+            LiteralArgumentBuilder<FabricClientCommandSource> first = ClientCommands.literal(a.toLowerCase(java.util.Locale.ROOT));
+            for (String b : tries) {
+                if (b.equals("DOUBLE") || b.equals("RANDOM") || b.equals("SCARE")) continue;
+                com.mojang.brigadier.Command<FabricClientCommandSource> run = ctx -> {
+                    float secs = 0f;
+                    try {
+                        secs = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "seconds");
+                    } catch (IllegalArgumentException none) {
+                        // No delay given: both at once.
+                    }
+                    boolean ok = tiki
+                            ? com.butcher.skymaxx.SkyMaxx.testTikiPair(com.butcher.skymaxx.anim.Prize.valueOf(a), com.butcher.skymaxx.anim.Prize.valueOf(b), secs)
+                            : com.butcher.skymaxx.SkyMaxx.testBoaPair(com.butcher.skymaxx.boa.BoaPrize.valueOf(a), com.butcher.skymaxx.boa.BoaPrize.valueOf(b), secs);
+                    if (!ok) Safety.say("A Wiki Tiki or Titanoboa reveal is already on screen.");
+                    return 1;
+                };
+                first.then(ClientCommands.literal(b.toLowerCase(java.util.Locale.ROOT)).executes(run)
+                        .then(ClientCommands.argument("seconds", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0f, 20f))
+                                .executes(run)));
+            }
+            pair.then(first);
+        }
+        return node.then(pair);
+    }
+
     public static void playTest(String group, String name) {
         // The Scatha and the Thaw cannot be cut into: the try waits until they are over.
         if ((currentScope != null && currentScope.isActive()) || thawActive()) {
@@ -1816,16 +2112,20 @@ public class ButcherClient implements ClientModInitializer {
     /** True while "Try it" is opening a screen: that screen follows the bust setting (ShortBust), as a real run does. */
     public static boolean tryingIt;
 
+    /** A Diana "Try it" row that names a creature, not a drop: its animation, ending in a bust. */
+    public static final String DIANA_MOB = "MOB:";
+
     /** Whether the drop a Try it row names is a win. */
     private static boolean testWins(String group, String name) {
         try {
             return switch (group) {
-                case "diana" -> com.butcher.anim.ChopTimeline.Verdict.valueOf(name).win();
+                case "diana" -> !name.startsWith(DIANA_MOB) && com.butcher.anim.ChopTimeline.Verdict.valueOf(name).win();
                 case "blaze" -> com.butcher.anim.HellionTimeline.Drop.valueOf(name).win();
                 case "seraph" -> com.butcher.anim.SeraphTimeline.Drop.valueOf(name).win();
-                case "lava" -> com.butcher.anim.EruptionTimeline.Drop.valueOf(name).win();
-                case "revenant", "tarantula" -> com.butcher.anim.SlayerTimeline.Drop.valueOf(name).win();
+                case "lava" -> name.equals("DOUBLE") || com.butcher.anim.EruptionTimeline.Drop.valueOf(name).win();
+                case "revenant", "tarantula", "sven", "dungeon" -> com.butcher.anim.SlayerTimeline.Drop.valueOf(name).win();
                 case "nucleus" -> !name.equals("PLAIN");
+                case "dragon" -> com.butcher.anim.EggTimeline.Drop.valueOf(name).win();
                 default -> true;
             };
         } catch (IllegalArgumentException e) {
@@ -1835,13 +2135,25 @@ public class ButcherClient implements ClientModInitializer {
 
     private static void playTry(String group, String name) {
         switch (group) {
-            case "diana" -> openChop(com.butcher.anim.ChopTimeline.Verdict.valueOf(name), null, true);
+            case "diana" -> {
+                // "MOB:HARPY": that creature's own animation, with no drop.
+                if (name.startsWith(DIANA_MOB)) {
+                    openChop(com.butcher.anim.ChopTimeline.Verdict.BUST,
+                            com.butcher.anim.ChopTimeline.Creature.valueOf(name.substring(DIANA_MOB.length())), true);
+                } else {
+                    openChop(com.butcher.anim.ChopTimeline.Verdict.valueOf(name), null, true);
+                }
+            }
             case "blaze" -> openHellion(com.butcher.anim.HellionTimeline.Drop.valueOf(name), true);
             case "seraph" -> {
                 // Under maintenance: only the developers may see it, from the menu or the commands.
                 if (!Maintenance.SERAPH || Dev.allowed()) openSeraph(com.butcher.anim.SeraphTimeline.Drop.valueOf(name), true);
             }
             case "lava" -> {
+                if (name.equals("DOUBLE")) {
+                    tryEruptionDouble();
+                    return;
+                }
                 com.butcher.anim.EruptionTimeline.Drop d = com.butcher.anim.EruptionTimeline.Drop.valueOf(name);
                 com.butcher.anim.EruptionTimeline.Creature who = com.butcher.anim.EruptionTimeline.Creature.JAWBUS;
                 for (var k : com.butcher.anim.EruptionTimeline.Creature.values()) {
@@ -1853,9 +2165,7 @@ public class ButcherClient implements ClientModInitializer {
                 openEruption(who, d, true);
             }
             case "scatha" -> triggerTest(switch (name) {
-                case "PET_RARE" -> DropResult.pet("rare");
-                case "PET_EPIC" -> DropResult.pet("epic");
-                case "PET_LEGENDARY" -> DropResult.pet("legendary");
+                case "PET_COMMON" -> DropResult.pet("common");
                 case "DWARVEN_OS" -> DropResult.blocked();
                 case "RANDOM" -> randomDrop();
                 default -> DropResult.gemstone();
@@ -1874,8 +2184,28 @@ public class ButcherClient implements ClientModInitializer {
             case "nucleus" -> openNucleus(com.butcher.anim.NucleusTimeline.Tier.valueOf(name), true);
             case "revenant" -> openSlayer(com.butcher.anim.SlayerTimeline.Boss.REVENANT, com.butcher.anim.SlayerTimeline.Drop.valueOf(name), true);
             case "tarantula" -> openSlayer(com.butcher.anim.SlayerTimeline.Boss.TARANTULA, com.butcher.anim.SlayerTimeline.Drop.valueOf(name), true);
+            case "sven" -> openSlayer(com.butcher.anim.SlayerTimeline.Boss.SVEN, com.butcher.anim.SlayerTimeline.Drop.valueOf(name), true);
+            case "dungeon" -> {
+                // Try it: the Dark Claymore is Master Mode's only, so its chest is Master Mode's; the rest are shown on Floor VII.
+                com.butcher.anim.SlayerTimeline.Drop d = com.butcher.anim.SlayerTimeline.Drop.valueOf(name);
+                com.butcher.render.NecronScene.master = d == com.butcher.anim.SlayerTimeline.Drop.DARK_CLAYMORE;
+                openSlayer(com.butcher.anim.SlayerTimeline.Boss.NECRON, d, true);
+            }
             case "automaton" -> Popups.testAutomaton(name);
+            case "tiki" -> {
+                if (!com.butcher.skymaxx.SkyMaxx.tryTiki(name)) Safety.say("A Wiki Tiki or Titanoboa reveal is already on screen.");
+            }
+            case "boa" -> {
+                if (!com.butcher.skymaxx.SkyMaxx.tryBoa(name)) Safety.say("A Wiki Tiki or Titanoboa reveal is already on screen.");
+            }
+            case "dragon" -> {
+                // A dragon that can give the drop: the sword never comes from a Superior.
+                com.butcher.anim.EggTimeline.Drop d = com.butcher.anim.EggTimeline.Drop.valueOf(name);
+                openEgg(d, d == com.butcher.anim.EggTimeline.Drop.ASPECT_OF_THE_DRAGONS
+                        ? com.butcher.anim.EggTimeline.Dragon.STRONG : com.butcher.anim.EggTimeline.Dragon.SUPERIOR, 8, true);
+            }
             case "eye" -> Popups.showEye(name.equals("AWAKENED"), true);
+            case "fishing_pops" -> Popups.showFishing(com.butcher.detect.FishingPopupDrops.Drop.valueOf(name), true);
             case "garden" -> {
                 switch (name) {
                     case "FEVER" -> {
@@ -1908,6 +2238,7 @@ public class ButcherClient implements ClientModInitializer {
         if (eruptionActive()) return currentEruption;
         if (slayerActive()) return currentSlayer;
         if (nucleusActive()) return currentNucleus;
+        if (eggActive()) return currentEgg;
         return null;
     }
 
@@ -1983,6 +2314,7 @@ public class ButcherClient implements ClientModInitializer {
         if (currentEruption != null && !currentEruption.isActive()) currentEruption = null;
         if (currentSlayer != null && !currentSlayer.isActive()) currentSlayer = null;
         if (currentNucleus != null && !currentNucleus.isActive()) currentNucleus = null;
+        if (currentEgg != null && !currentEgg.isActive()) currentEgg = null;
     }
 
     /** The skip key (default Backspace): held this long, so a stray press cannot eat a reveal. */
@@ -2021,6 +2353,10 @@ public class ButcherClient implements ClientModInitializer {
         if (skipHeldSince < 0) skipHeldSince = now;
         if (skipFired || now - skipHeldSince < SKIP_HOLD_MS) return;
         skipFired = true;
+        if (com.butcher.skymaxx.SkyMaxx.running()) {
+            com.butcher.skymaxx.SkyMaxx.skip();
+            return;
+        }
         com.butcher.gui.Cutscene c = currentCutscene();
         if (c != null) {
             if (!c.isTest()) ButcherStats.get().onSkip();
@@ -2039,8 +2375,14 @@ public class ButcherClient implements ClientModInitializer {
     }
 
     private static boolean isAnimationPlaying() {
+        return ownCutscenePlaying() || com.butcher.skymaxx.SkyMaxx.animationOwnsScreen();
+    }
+
+    /** One of Butcher's own cutscenes is up (not the water's, which SkyMaxx runs itself). */
+    private static boolean ownCutscenePlaying() {
         return animationManager.isPlaying() || (currentScope != null && currentScope.isActive()) || thawActive()
-                || chopActive() || hellionActive() || seraphActive() || eruptionActive() || slayerActive() || nucleusActive();
+                || chopActive() || hellionActive() || seraphActive() || eruptionActive() || slayerActive() || nucleusActive()
+                || eggActive();
     }
 
     /** "Eruption", lava fishing's animation, while it plays. */
@@ -2048,6 +2390,47 @@ public class ButcherClient implements ClientModInitializer {
 
     private static boolean eruptionActive() {
         return currentEruption != null && currentEruption.isActive();
+    }
+
+    /** A double's second: opened beside the one playing, each in its half. Null if it may not open (a burst of them). */
+    private static com.butcher.gui.EruptionScreen openEruptionBeside(com.butcher.anim.EruptionTimeline.Creature creature, com.butcher.anim.EruptionTimeline.Drop drop, boolean test) {
+        if (!mayOpen("lava", test)) return null;
+        com.butcher.gui.EruptionScreen screen = new com.butcher.gui.EruptionScreen(creature, drop, test);
+        if (!test) screen.nametag(lavaWatcher.nametagFor(creature));
+        currentEruption.addSecond(screen);
+        return screen;
+    }
+
+    /** The first of a double ended with the second still going: the second has the screen now. */
+    public static void eruptionHandOver(com.butcher.gui.EruptionScreen next) {
+        currentEruption = next;
+        com.butcher.render.CutsceneHud.show(next);
+    }
+
+    /**
+     * The real kill waiting for its drop that {@code drop} belongs to: of the one playing and its partner (a double),
+     * the oldest that is still pending and whose creature can give it - {@code creature} too, when it is known.
+     */
+    private static com.butcher.gui.EruptionScreen pendingEruption(com.butcher.anim.EruptionTimeline.Drop drop, com.butcher.anim.EruptionTimeline.Creature creature) {
+        if (!eruptionActive()) return null;
+        for (com.butcher.gui.EruptionScreen s : new com.butcher.gui.EruptionScreen[]{currentEruption, currentEruption.partner()}) {
+            if (s == null || !s.isActive() || !s.pending() || s.isTest()) continue;
+            if (creature != null && s.creature() != creature) continue;
+            if (drop != null && !drop.from(s.creature())) continue;
+            return s;
+        }
+        return null;
+    }
+
+    /** "Try it" and /butcher test: a double - Thunder's Flash I, and a Ragnarok killed two seconds later beside it. */
+    private static void tryEruptionDouble() {
+        openEruption(com.butcher.anim.EruptionTimeline.Creature.THUNDER, com.butcher.anim.EruptionTimeline.Drop.FLASH, true);
+        java.util.concurrent.CompletableFuture.delayedExecutor(2000, java.util.concurrent.TimeUnit.MILLISECONDS).execute(() ->
+                Minecraft.getInstance().execute(() -> {
+                    if (eruptionActive() && currentEruption.isTest() && currentEruption.acceptsSecond()) {
+                        openEruptionBeside(com.butcher.anim.EruptionTimeline.Creature.RAGNAROK, com.butcher.anim.EruptionTimeline.Drop.BUST, true);
+                    }
+                }));
     }
 
     /** Opens Eruption in the HUD (CutsceneHud); {@code drop} null for a real kill whose drop is still to come. */
@@ -2104,7 +2487,20 @@ public class ButcherClient implements ClientModInitializer {
     public static boolean gameShouldBeSilent() {
         PatternConfig c = config;
         if (c == null || !c.silenceGameAudio) return false;
-        return isAnimationPlaying() || shouldHidePreKill();
+        return isAnimationPlaying() || shouldHidePreKill() || com.butcher.skymaxx.SkyMaxx.gameShouldBeSilent();
+    }
+
+    /**
+     * Whether the game's sounds should wait a moment before playing (audio/SoundHold): one of our creatures is close
+     * and low, so the next sound could be its drop's. Cheap: every watcher only reads a time or a flag here.
+     */
+    public static boolean holdGameSounds() {
+        PatternConfig c = config;
+        if (c == null || !c.silenceGameAudio) return false;
+        if (c.dianaAnimation && dianaWatcher.holding()) return true;
+        if (c.lavaAnimation && lavaWatcher.holding()) return true;
+        if (com.butcher.skymaxx.SkyMaxx.holdGameSounds()) return true;
+        return c.animationMode != AnimationMode.NONE && wormTracker.engaged();
     }
 
     /** "Game sound in cutscenes: quieter" - turned down to {@link #QUIETER} rather than refused (mixin/SoundEngineMixin). */
@@ -2131,6 +2527,7 @@ public class ButcherClient implements ClientModInitializer {
         if (eruptionActive()) return currentEruption;
         if (slayerActive()) return currentSlayer;
         if (nucleusActive()) return currentNucleus;
+        if (eggActive()) return currentEgg;
         return thawActive() ? currentThaw : null;
     }
 
@@ -2168,6 +2565,33 @@ public class ButcherClient implements ClientModInitializer {
         return isAnimationPlaying() || shouldHidePreKill();
     }
 
+    /** What {@link #noteCanvas} has said, so each thing is said once. */
+    private static int canvasNoted;
+
+    /**
+     * Says once, in the decision log, when a cutscene is not being drawn on the very extractor the game made for the
+     * frame - so a report shows what this client does with its HUD. {@code how} is HudFade.canvasHow; {@code hud} the
+     * extractor the HUD pass was handed this frame, or null. Only while a cutscene is on: nobody needs it otherwise.
+     */
+    public static void noteCanvas(int how, Object hud) {
+        if (com.butcher.render.CutsceneHud.shown() == null) return;
+        // The plain game: the Gui's own, and the HUD pass was handed the same one.
+        int what = how == com.butcher.render.HudFade.OWN && hud == com.butcher.render.HudFade.own() ? 0
+                : how == com.butcher.render.HudFade.OWN ? (hud == null ? 5 : 6)
+                : how == com.butcher.render.HudFade.HUDS_UNCHECKED ? 7 : how + 1;
+        if (what == 0 || (canvasNoted & 1 << what) != 0) return;
+        canvasNoted |= 1 << what;
+        decisions.note(switch (what) {
+            case 2 -> "§7HUD: the screen's own canvas was not taken - the cutscene is drawn on the HUD's, which is on the screen";
+            case 3 -> "§7HUD: neither canvas this frame was the screen's - the cutscene is drawn on one made for it";
+            case 4 -> "§7HUD: the screen's render state could not be read - the cutscene is drawn on the canvas the game made";
+            case 5 -> "§7HUD: the HUD pass did not run this frame - the cutscene is drawn on the screen's own canvas";
+            case 6 -> "§7HUD: something draws the HUD on a canvas of its own (" + hud.getClass().getName()
+                    + ") - the cutscene is drawn on the screen's";
+            default -> "§7HUD: the screen's render state could not be read - the cutscene is drawn on the HUD's canvas";
+        });
+    }
+
     /**
      * Our cutscenes, drawn by mixin/GuiFadeMixin after the HUD pass and its fade - never inside
      * it - on a fresh stratum, so nothing the HUD did can cover or fade them. Before screens, so a
@@ -2177,6 +2601,19 @@ public class ButcherClient implements ClientModInitializer {
                                   net.minecraft.client.DeltaTracker delta) {
         net.minecraft.client.gui.screens.Screen cutscene = com.butcher.render.CutsceneHud.shown();
         com.butcher.render.ChopScene.dimScale = config == null ? 1f : config.backgroundDim / 100f;
+        // Every frame as well as every tick, so the game's fade-out is smooth (audio/GameMute).
+        com.butcher.audio.GameMute.set(gameShouldBeSilent() && !gameQuieterInstead());
+        // Water fishing drives its clocks from here, every frame, and draws whatever of it is up (it takes its own
+        // strata).
+        Safety.run("water", () -> {
+            // The Wiki Tiki and the Titanoboa go into the corner too while one plays ("Animation in the corner").
+            boolean mini = com.butcher.skymaxx.SkyMaxx.running() && com.butcher.render.MiniCutscene.begin(graphics);
+            try {
+                com.butcher.skymaxx.SkyMaxx.draw(graphics, delta);
+            } finally {
+                if (mini) com.butcher.render.MiniCutscene.end(graphics);
+            }
+        });
         boolean fin = com.butcher.render.FinPopup.active() || com.butcher.render.GhostPopup.active() || Popups.showing();
         boolean vitals = keepVitals();
         // A Ledger stamp waits for the screen to be the game's again: no cutscene, no pre-kill hide, no pop-up.
@@ -2332,6 +2769,8 @@ public class ButcherClient implements ClientModInitializer {
         String own = message.getString().replaceAll("§.", "");
         if (own.startsWith("[Butcher]") || own.startsWith(CHAT_GLYPH) || own.startsWith("[" + CHAT_GLYPH)) return true;
         if (!overlay) com.butcher.detect.DropRecorder.chatLine(message.getString());
+        // Water fishing reads its catch, loot share and sack lines here, ahead of any mod that hides them (Feesh).
+        if (!player && Safety.on("water")) Safety.run("water", () -> com.butcher.skymaxx.SkyMaxx.onChat(message, overlay));
         // Another mod's /locraw answer says which island this is, sooner than the tab list.
         if (!overlay && !player) com.butcher.detect.Location.onChatLine(message.getString());
         // Game lines only: a player typing "RARE DROP! Chimera" is not a drop. And on Hypixel only - another
@@ -2348,19 +2787,21 @@ public class ButcherClient implements ClientModInitializer {
         }
         if (game && config.dianaAnimation) Safety.run("diana", () -> dianaWatcher.onChatLine(text));
         if (game && config.lavaAnimation) Safety.run("lava", () -> lavaWatcher.onChatLine(text));
+        if (game && config.dungeonAnimation) Safety.run("dungeon", () -> dungeonWatcher.onChatLine(text, selfName()));
         if (game && seraphOn()) Safety.run("seraph", () -> seraphWatcher.onChatLine(text));
         // Blaze slayers are on the Crimson Isle: its quest and drop lines anywhere else are another slayer's (an island
         // not read yet still lets them through).
         if (game && config.blazeAnimation && island(com.butcher.detect.Location.CRIMSON_ISLE))
             Safety.run("blaze", () -> hellionWatcher.onChatLine(text));
-        if (game && (config.revAnimation || config.taraAnimation)) Safety.run("revenant", () -> revTaraWatcher.onChatLine(text));
+        if (game && (config.revAnimation || config.taraAnimation || config.svenAnimation)) Safety.run("revenant", () -> revTaraWatcher.onChatLine(text));
         if (game && config.fishingAnnounce && Safety.on("shark")) {
             Safety.run("shark", () -> sharkWatcher.onChatLine(text));
             com.butcher.detect.SharkDrops.Drop shark = com.butcher.detect.SharkDrops.of(message.getString(), colourOf(message, "Megalodon"));
             if (shark != null) {
                 decisions.note("§7Fishing: " + shark.title + " - \"" + message.getString() + "\"");
                 ButcherStats.get().onSource("shark", shark.title);
-                if (shark == com.butcher.detect.SharkDrops.Drop.MEGALODON_LEGENDARY) {
+                // Bigger Fish: an epic or better (no legendary has dropped since SkyBlock 0.28).
+                if (shark == com.butcher.detect.SharkDrops.Drop.MEGALODON_EPIC || shark == com.butcher.detect.SharkDrops.Drop.MEGALODON_LEGENDARY) {
                     ButcherStats.get().award("fin_bigger_fish", ButcherStats.get().source("shark").kills);
                 }
                 com.butcher.render.FinPopup.show(shark);
@@ -2557,10 +2998,14 @@ public class ButcherClient implements ClientModInitializer {
                         "fill", "every stamp at its top grade",
                         "unseen", "every stamp back to fresh ink",
                         "wipe", "confirm - empty the Ledger and backfill it from the stats again"));
-        LiteralArgumentBuilder<FabricClientCommandSource> popup = ClientCommands.literal("popup");
-        LiteralArgumentBuilder<FabricClientCommandSource> give = ClientCommands.literal("give");
-        LiteralArgumentBuilder<FabricClientCommandSource> take = ClientCommands.literal("take");
-        LiteralArgumentBuilder<FabricClientCommandSource> info = ClientCommands.literal("info");
+        LiteralArgumentBuilder<FabricClientCommandSource> popup = ClientCommands.literal("popup")
+                .executes(ctx -> usage(ctx, "test ledger popup <stamp> [grade]"));
+        LiteralArgumentBuilder<FabricClientCommandSource> give = ClientCommands.literal("give")
+                .executes(ctx -> usage(ctx, "test ledger give <stamp> [grade]"));
+        LiteralArgumentBuilder<FabricClientCommandSource> take = ClientCommands.literal("take")
+                .executes(ctx -> usage(ctx, "test ledger take <stamp>"));
+        LiteralArgumentBuilder<FabricClientCommandSource> info = ClientCommands.literal("info")
+                .executes(ctx -> usage(ctx, "test ledger info <stamp>"));
         for (com.butcher.ledger.Stamp s : com.butcher.ledger.Ledger.STAMPS) {
             LiteralArgumentBuilder<FabricClientCommandSource> p = ClientCommands.literal(s.id())
                     .executes(ctx -> ledgerPopup(ctx, s, s.grades()));
@@ -2652,6 +3097,83 @@ public class ButcherClient implements ClientModInitializer {
                 + (s.tiered() ? "§7 at " + com.butcher.ledger.Grade.of(grade).title : "")
                 + "§7. §8/butcher test ledger take " + s.id() + "§7 to undo."));
         return 1;
+    }
+
+    /** A level that needs one more word that is not a short list (a stamp's id): what to type, instead of "incomplete command". */
+    private static int usage(com.mojang.brigadier.context.CommandContext<FabricClientCommandSource> ctx, String form) {
+        ctx.getSource().sendFeedback(tagged("§6§7/butcher " + form + " §8- Tab lists the stamps"));
+        return 1;
+    }
+
+    /**
+     * A "/butcher test" level made from one of the menu's Try it groups: a word per outcome, each playing what Try it
+     * plays (in full, whatever the bust setting - {@link #playTry}), and the level on its own listing them.
+     *
+     * @param triples for each outcome: its word, its name in {@link #playTry}, what the list says of it
+     */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> tryNode(String word, String path, String group, String... triples) {
+        LiteralArgumentBuilder<FabricClientCommandSource> node = ClientCommands.literal(word);
+        String[] pairs = new String[triples.length / 3 * 2];
+        for (int i = 0; i + 2 < triples.length; i += 3) {
+            String name = triples[i + 1];
+            pairs[i / 3 * 2] = triples[i];
+            pairs[i / 3 * 2 + 1] = triples[i + 2];
+            node.then(ClientCommands.literal(triples[i]).executes(ctx -> {
+                Minecraft.getInstance().execute(() -> playTry(group, name));
+                return 1;
+            }));
+        }
+        return node.executes(ctx -> options(ctx, path, pairs));
+    }
+
+    /** {@link #tryNode} for a boss of the slayers' scene (the Grave, the Cocoon, the Hunt, Necron's Chest): its table, a word a drop. */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> slayerTestNode(String word, String path, com.butcher.anim.SlayerTimeline.Boss boss) {
+        boolean chest = boss == com.butcher.anim.SlayerTimeline.Boss.NECRON;
+        java.util.List<String> triples = new java.util.ArrayList<>();
+        for (com.butcher.anim.SlayerTimeline.Drop d : com.butcher.anim.SlayerTimeline.Drop.values()) {
+            // A chest has no bust: it plays only for a drop that reached the inventory.
+            if (!d.from(boss) || (chest && !d.win())) continue;
+            String says = !d.win() ? "nothing worth it"
+                    : d.title + (chest || d.ending == com.butcher.anim.SlayerTimeline.Ending.PLAIN ? "" : " (its own ending)");
+            java.util.Collections.addAll(triples, slayerWord(d), d.name(), says);
+        }
+        return tryNode(word, path, boss.key, triples.toArray(new String[0]));
+    }
+
+    /** A slayer or chest drop's word under "/butcher test": the one word it goes by. */
+    private static String slayerWord(com.butcher.anim.SlayerTimeline.Drop d) {
+        return switch (d) {
+            case BEHEADED_HORROR -> "horror";
+            case FESTERING_MAGGOT -> "maggot";
+            case SMITE_VII -> "smite";
+            case SEVERED_HAND -> "hand";
+            case SCYTHE_BLADE -> "scythe";
+            case SHARD_OF_THE_SHREDDED -> "shard";
+            case WARDEN_HEART -> "heart";
+            case TARANTULA_TALISMAN -> "talisman";
+            case VIAL_OF_VENOM -> "vial";
+            case FLY_SWATTER -> "swatter";
+            case ENSNARED_SNAIL -> "snail";
+            case SHRIVELED_WASP -> "wasp";
+            case DIGESTED_MOSQUITO -> "mosquito";
+            case PRIMORDIAL_EYE -> "eye";
+            case GRIZZLY_SALMON -> "salmon";
+            case RED_CLAW_EGG -> "egg";
+            case OVERFLUX_CAPACITOR -> "overflux";
+            case BOWL_OF_FRESH_AIR -> "bowl";
+            case EVER_REGENERATING_HEART -> "heart";
+            case NATURE_SPIRIT -> "spirit";
+            case SLAYENT_RING -> "ring";
+            case POINTY_EYE -> "eye";
+            case PLASMA_NUCLEUS -> "nucleus";
+            case SOUL_OF_THE_OMEGA -> "omega";
+            case MATCHA_DYE, BRICK_RED_DYE, CELESTE_DYE, NECRON_DYE -> "dye";
+            case WITHER_SHIELD -> "shield";
+            case SHADOW_WARP -> "warp";
+            case NECRONS_HANDLE -> "handle";
+            case DARK_CLAYMORE -> "claymore";
+            default -> d.name().toLowerCase(java.util.Locale.ROOT);
+        };
     }
 
     private static int options(com.mojang.brigadier.context.CommandContext<FabricClientCommandSource> ctx,
@@ -2868,6 +3390,7 @@ public class ButcherClient implements ClientModInitializer {
         if (s instanceof com.butcher.gui.SlayerScreen sl) return sl.boss().key;
         if (s instanceof com.butcher.gui.ThawScreen) return "vanguard";
         if (s instanceof com.butcher.gui.NucleusScreen) return "nucleus";
+        if (s instanceof com.butcher.gui.EggScreen) return "dragon";
         return "scatha";
     }
 
@@ -2928,6 +3451,9 @@ public class ButcherClient implements ClientModInitializer {
         quietly(Popups::stop);
         quietly(com.butcher.render.StampPopup::stop);
         quietly(com.butcher.audio.ButcherAudio::silence);
+        quietly(com.butcher.audio.SoundHold::clear);
+        quietly(com.butcher.skymaxx.SkyMaxx::standDown);
+        quietly(com.butcher.audio.GameMute::restore);
         com.butcher.render.CutsceneHud.clear();
         currentChop = null;
         currentHellion = null;
@@ -2935,6 +3461,7 @@ public class ButcherClient implements ClientModInitializer {
         currentEruption = null;
         currentSlayer = null;
         currentNucleus = null;
+        currentEgg = null;
         currentScope = null;
         currentThaw = null;
         hellionKillScreen = seraphKillScreen = lavaKillScreen = null;
@@ -2971,7 +3498,7 @@ public class ButcherClient implements ClientModInitializer {
         PatternConfig c = config;
         if (c == null) return false;
         if (c.blazeAnimation && (hellionActive() || hellionWatcher.armed())) return true;
-        if ((c.revAnimation || c.taraAnimation) && (slayerActive() || revTaraWatcher.armed())) return true;
+        if ((c.revAnimation || c.taraAnimation || c.svenAnimation) && (slayerActive() || revTaraWatcher.armed())) return true;
         return seraphOn() && (seraphActive() || seraphWatcher.armed());
     }
 
@@ -2987,7 +3514,7 @@ public class ButcherClient implements ClientModInitializer {
         // Hellion: your Demonlord is nearly dead (HellionWatcher.armed, the same rule).
         if (config.blazeAnimation && hellionWatcher.armed()) return true;
         if (seraphOn() && seraphWatcher.armed()) return true;
-        if ((config.revAnimation || config.taraAnimation) && revTaraWatcher.armed()) return true;
+        if ((config.revAnimation || config.taraAnimation || config.svenAnimation) && revTaraWatcher.armed()) return true;
         // Eruption: a lava creature of yours is nearly dead.
         if (config.lavaAnimation && lavaWatcher.armed()) return true;
         if (System.currentTimeMillis() < forceHideUntil) return true;

@@ -23,6 +23,10 @@ import org.joml.Matrix3x2fStack;
  * by {@link HeadSkins}) and drawn as real 3D heads that can turn; three are vanilla items -
  * Chimera I is an enchanted book, the Crown of Greed a golden helmet, Shimmering Wool a block of
  * yellow wool - drawn by the game's own item renderer.
+ *
+ * The seven common creatures' drops (0.4.1) are the same two kinds: the Cretan Urn, the Crochet Tiger Plushie, the
+ * Dwarf Turtle Shelmet and the Washed-up Souvenir are heads; the Hilt of Revelations and the Daedalus Stick are
+ * sticks and Antique Remedies an azure bluet.
  */
 public final class DianaItems {
     private DianaItems() {}
@@ -37,12 +41,20 @@ public final class DianaItems {
         return switch (v) {
             case RELIC -> "Minos Relic";
             case BRAIN_FOOD -> "Brain Food";
+            case LOOTING_VII -> "Looting VII";
             case CHIMERA -> "Chimera I";
             case DYE -> "Mythological Dye";
             case FATEFUL_STINGER -> "Fateful Stinger";
             case MANTI_CORE -> "Manti-core";
             case CROWN_OF_GREED -> "Crown of Greed";
             case SHIMMERING_WOOL -> "Shimmering Wool";
+            case HILT_OF_REVELATIONS -> "Hilt of Revelations";
+            case CROCHET_TIGER_PLUSHIE -> "Crochet Tiger Plushie";
+            case WASHED_UP_SOUVENIR -> "Washed-up Souvenir";
+            case CRETAN_URN -> "Cretan Urn";
+            case ANTIQUE_REMEDIES -> "Antique Remedies";
+            case DWARF_TURTLE_SHELMET -> "Dwarf Turtle Shelmet";
+            case DAEDALUS_STICK -> "Daedalus Stick";
             default -> "";
         };
     }
@@ -52,12 +64,20 @@ public final class DianaItems {
         return switch (v) {
             case RELIC -> "MINOS_RELIC";
             case BRAIN_FOOD -> "BRAIN_FOOD";
+            case LOOTING_VII -> "ENCHANTMENT_LOOTING_7";
             case CHIMERA -> "ENCHANTMENT_ULTIMATE_CHIMERA_1";
             case DYE -> "DYE_MYTHOLOGICAL";
             case FATEFUL_STINGER -> "FATEFUL_STINGER";
             case MANTI_CORE -> "MANTI_CORE";
             case CROWN_OF_GREED -> "CROWN_OF_GREED";
             case SHIMMERING_WOOL -> "SHIMMERING_WOOL";
+            case HILT_OF_REVELATIONS -> "HILT_OF_REVELATIONS";
+            case CROCHET_TIGER_PLUSHIE -> "CROCHET_TIGER_PLUSHIE";
+            case WASHED_UP_SOUVENIR -> "WASHED_UP_SOUVENIR";
+            case CRETAN_URN -> "CRETAN_URN";
+            case ANTIQUE_REMEDIES -> "ANTIQUE_REMEDIES";
+            case DWARF_TURTLE_SHELMET -> "DWARF_TURTLE_SHELMET";
+            case DAEDALUS_STICK -> "DAEDALUS_STICK";
             default -> null;
         };
     }
@@ -82,9 +102,11 @@ public final class DianaItems {
     /** The vanilla item it is in SkyBlock, or null for the heads. */
     public static ItemStack vanilla(Verdict v) {
         return switch (v) {
-            case CHIMERA -> new ItemStack(Items.ENCHANTED_BOOK);
+            case CHIMERA, LOOTING_VII -> new ItemStack(Items.ENCHANTED_BOOK);
             case CROWN_OF_GREED -> new ItemStack(Items.GOLDEN_HELMET);
             case SHIMMERING_WOOL -> new ItemStack(Items.WOOL.pick(DyeColor.YELLOW));
+            case HILT_OF_REVELATIONS, DAEDALUS_STICK -> new ItemStack(Items.STICK);
+            case ANTIQUE_REMEDIES -> new ItemStack(Items.AZURE_BLUET);
             default -> null;
         };
     }
@@ -92,8 +114,11 @@ public final class DianaItems {
     /** The vanilla icon of a flat drop: Chimera's enchanted book, the Crown's golden helmet. */
     private static Identifier flatTexture(Verdict v) {
         return switch (v) {
-            case CHIMERA -> Identifier.withDefaultNamespace("textures/item/enchanted_book.png");
+            case CHIMERA, LOOTING_VII -> Identifier.withDefaultNamespace("textures/item/enchanted_book.png");
             case CROWN_OF_GREED -> Identifier.withDefaultNamespace("textures/item/golden_helmet.png");
+            // The common creatures' flat drops (the NEU repository, 2026-12-01): two sticks and an azure bluet.
+            case HILT_OF_REVELATIONS, DAEDALUS_STICK -> Identifier.withDefaultNamespace("textures/item/stick.png");
+            case ANTIQUE_REMEDIES -> Identifier.withDefaultNamespace("textures/block/azure_bluet.png");
             default -> null;
         };
     }
@@ -132,8 +157,10 @@ public final class DianaItems {
         }
         Identifier flat = flatTexture(v);
         if (flat != null) {
-            // The item's own 16px icon, blown up, with a black outline stamped round it first -
-            // the item renderer cannot be tinted, so it cannot give one.
+            // A slab a texel thick that sways and turns (SolidItems); the books glint, as the real ones do.
+            boolean glint = v == Verdict.CHIMERA || v == Verdict.LOOTING_VII;
+            if (SolidItems.draw(g, flat.toString(), cx, cy, size, alpha / 255f, glint)) return;
+            // No texture read (it always is in game): the item's own 16px icon, blown up, outlined.
             float s = size / 16f, ink = Math.max(1.5f, size / 16f);
             int x = Math.round(cx - size / 2f), y = Math.round(cy - size / 2f);
             Matrix3x2fStack pose = g.pose();

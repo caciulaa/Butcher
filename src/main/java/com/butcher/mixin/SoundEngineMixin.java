@@ -1,6 +1,7 @@
 package com.butcher.mixin;
 
 import com.butcher.ButcherClient;
+import com.butcher.audio.SoundHold;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.client.sounds.SoundEngine.PlayResult;
@@ -32,10 +33,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * all. The instant {@link ButcherClient#gameShouldBeSilent()} goes false, sound is
  * back, and if this mixin never ran the game is simply unmodified.
  *
- * Refused, not queued. Deferring sounds and replaying them afterwards is SkyMaxx's
- * {@code s-hold}, and it is a nicer behaviour, but it needs a queue with its own
- * lifetime and a rule for which sources are exempt. Dropping is the honest version of
- * the smaller feature: a handful of mining noises are lost across a few seconds.
+ * Refused, not queued, once the silence is on. Before it, while one of our creatures is close and
+ * low, every sound waits {@link SoundHold#HOLD_MS} first (SkyMaxx's hold, by Rachie, with permission):
+ * the drop's chime comes on the tick of the kill, before the kill can be known, and a held one is
+ * thrown away when the cutscene starts. See audio/SoundHold.
  *
  * <h2>Two entry points, not one</h2>
  *
@@ -56,10 +57,17 @@ public class SoundEngineMixin {
         // No exemptions. The pet sting used to be vanilla's advancement sound and had
         // to be let through here; it is synthesised on our own audio line now, which
         // never reaches this method at all.
-        if (ButcherClient.gameShouldBeSilent() && !ButcherClient.gameQuieterInstead()) {
+        boolean silent = ButcherClient.gameShouldBeSilent();
+        if (silent && !ButcherClient.gameQuieterInstead()) {
             // NOT_STARTED is the engine's own "this did not play" answer, so every caller
             // already handles it. Returning STARTED would leave callers waiting on a
             // channel that was never opened.
+            cir.setReturnValue(PlayResult.NOT_STARTED);
+            return;
+        }
+        // Not silent yet, but one of ours is close and low: the sound waits a moment in case it is the
+        // sound of the kill.
+        if (!silent && ButcherClient.holdGameSounds() && SoundHold.intercept(instance)) {
             cir.setReturnValue(PlayResult.NOT_STARTED);
         }
     }

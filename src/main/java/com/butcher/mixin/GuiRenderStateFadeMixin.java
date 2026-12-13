@@ -47,7 +47,7 @@ public class GuiRenderStateFadeMixin {
         ci.cancel();
         GuiTextRenderStateAccessor t = (GuiTextRenderStateAccessor) (Object) state;
         int colour = HudFade.scale(t.butcher$color());
-        // The font draws alpha below 4 fully opaque (CLAUDE.md) - stop before that.
+        // The font draws alpha below 4 fully opaque - stop before that.
         if (((colour >>> 24) & 0xFF) < 5) return;
         GuiTextRenderState faded = new GuiTextRenderState(t.butcher$font(), t.butcher$text(), state.pose,
                 t.butcher$x(), t.butcher$y(), colour, HudFade.scale(t.butcher$backgroundColor()),

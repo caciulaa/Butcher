@@ -32,6 +32,18 @@ public class ButcherMenuScreen extends Screen {
         @Override public void resetSettings() { ButcherClient.resetSettings(); }
 
         @Override
+        public com.butcher.skymaxx.config.TikiConfig water() {
+            return com.butcher.skymaxx.SkyMaxx.on() ? com.butcher.skymaxx.SkyMaxx.config : null;
+        }
+
+        @Override
+        public com.butcher.skymaxx.config.TikiStats waterStats() {
+            return com.butcher.skymaxx.SkyMaxx.on() ? com.butcher.skymaxx.SkyMaxx.stats : null;
+        }
+
+        @Override public boolean standaloneSkyMaxx() { return com.butcher.skymaxx.SkyMaxx.standaloneInstalled(); }
+
+        @Override
         public void feedback() {
             // Closed first, so the chat lines can be read (from the title screen there is no chat: the page and the folder
             // open on their own).
@@ -41,6 +53,9 @@ public class ButcherMenuScreen extends Screen {
 
         @Override
         public String dianaName(String verdict) {
+            if (verdict.startsWith(com.butcher.ButcherClient.DIANA_MOB)) {
+                return com.butcher.anim.ChopTimeline.Creature.valueOf(verdict.substring(com.butcher.ButcherClient.DIANA_MOB.length())).title() + " (no drop)";
+            }
             return com.butcher.render.DianaItems.name(com.butcher.anim.ChopTimeline.Verdict.valueOf(verdict));
         }
 
